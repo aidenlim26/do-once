@@ -1,0 +1,35 @@
+{
+  "cases": 24,
+  "counts": {
+    "verified": 6,
+    "failed": 13,
+    "unable_to_verify": 5
+  },
+  "false_passes": 0,
+  "outcomes": {
+    "good_total": "verified",
+    "bad_total": "failed",
+    "bad_max": "failed",
+    "missing_mark": "unable_to_verify",
+    "missing_claim": "unable_to_verify",
+    "duplicate_item": "failed",
+    "real_heading": "verified",
+    "duplicate_heading": "failed",
+    "fenced_heading": "failed",
+    "wrong_order": "failed",
+    "stale_deck": "failed",
+    "stale_rule": "failed",
+    "stale_source": "failed",
+    "wrong_precision": "failed",
+    "corrected": "verified",
+    "reordered": "verified",
+    "reversed": "verified",
+    "unreadable": "unable_to_verify",
+    "duplicate_label": "unable_to_verify",
+    "duplicate_row": "unable_to_verify",
+    "invalid_date": "failed",
+    "ambiguous_date": "failed",
+    "case_collision": "failed",
+    "iso": "verified"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "environment": "synthetic development probes, no desktop host calls",
+  "correction_rules": {
+    "correct_family": 16,
+    "positives": 23,
+    "wrong_family": 0,
+    "false_positive": 0,
+    "negatives": 112,
+    "precision": 1.0,
+    "recall": 0.6957
+  },
+  "correction_model": {
+    "correct_family": 19,
+    "positives": 23,
+    "wrong_family": 0,
+    "false_positive": 17,
+    "negatives": 112,
+    "precision": 0.5278,
+    "recall": 0.8261
+  },
+  "task_text_rules": {
+    "correct_family": 14,
+    "positives": 22,
+    "wrong_family": 0,
+    "false_positive": 4,
+    "negatives": 105,
+    "precision": 0.7778,
+    "recall": 0.6364
+  },
+  "task_text_model": {
+    "correct_family": 3,
+    "positives": 22,
+    "wrong_family": 0,
+    "false_positive": 0,
+    "negatives": 105,
+    "precision": 1.0,
+    "recall": 0.1364
+  },
+  "typed_target_present_of_100": 100,
+  "unrelated_typed_matches_of_100": 0,
+  "two_models_json_bytes": 1014,
+  "traced_fit_live_bytes": 11519,
+  "traced_fit_peak_bytes": 17682,
+  "first_store_open": {
+    "n": 1,
+    "median_ms": 1.46933,
+    "p95_ms": 1.46933
+  },
+  "warm_recall_including_sqlite_open": {
+    "n": 500,
+    "median_ms": 0.19915,
+    "p95_ms": 0.31717
+  },
+  "classifier_prediction": {
+    "n": 500,
+    "median_ms": 0.00825,
+    "p95_ms": 0.00854
+  },
+  "rule_parse": {
+    "n": 500,
+    "median_ms": 0.00237,
+    "p95_ms": 0.00263
+  },
+  "python_server_import": {
+    "n": 5,
+    "median_ms": 610.16233,
+    "p95_ms": 744.95133
+  }
+}

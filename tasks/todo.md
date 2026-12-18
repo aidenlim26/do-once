@@ -1,0 +1,109 @@
+# DoOnce | First implementation pass
+
+All boxes refer to the new MVP. The earlier research prototype is frozen evidence. Start at T01. Record the actual test command, outcome, date and unresolved issue with each completed task. A host limitation should block only the affected evidence. Continue all independent engineering and fixes. Estimates indicate the relative size of a focused change, with S for one or two main files and M for three to five.
+
+## 0 · Start with the riskiest assumption
+
+- [x] **T01 · Identify host capabilities** — S · Starts here · `docs/compatibility.md`
+  - Record macOS and app versions, normal chat versus agent mode, available installation routes and permission needs. Revisit official pages in the source map. Do not look inside unrelated conversations.
+  - Verify the matrix includes separate entries for installed, discoverable, explicitly callable, automatically invoked, blocked and untested. Mark missing clients accurately.
+- [x] **T02 · Establish the build and baseline** — S · After T01 inventory · `pyproject.toml`, lockfile
+  - Choose a pinned official MCP SDK and supported interpreter. Preserve the prototype. Set up isolated data and temporary test directories.
+  - Verify a clean environment runs `python3 -B reference/research-v0/benchmark.py` with 290 historical checks. Record any variance. Confirm no writes to the real preference database.
+- [x] **T03 · Persist one preference across processes** — M · T02 · `store.py`, migration, storage tests
+  - Save a score-order rule to a new per-user SQLite store. Read it from a separate process and resolve the current revision after a restart.
+  - Verify a test directory containing spaces works. Two simultaneous writes must not leave inconsistent current rows.
+- [x] **T04 · Exercise MCP end to end** — M · T03 · `server.py`, transport tests, demo runner
+  - Implement initialisation, tool listing, update and recall through stdio. Use two real client processes with distinct labels and the same isolated data directory.
+  - Verify A writes, B reads, B reverses, A reads the replacement. A second test store sees nothing. Confirm stdout contains only protocol traffic.
+
+**Checkpoint 1.** Save a small reproducible transport trace. Start testing minimal host manifests as early as possible. T15 and T16 can proceed from T04 while the rest is developed. Establish whether a normal chat can see the tool before polishing it.
+
+## 1 · Make corrections useful
+
+- [x] **T05 · Resolve natural corrections** — M · T04 · `preferences.py`, tool schemas, parser tests
+  - Map direct corrections and paraphrases to supported keys. Split compound preferences. Reject quoted instructions, hostile document text and ordinary facts. A recognised update takes immediate effect for future relevant tasks.
+  - Verify a direct correction, a synonym, an explicit one-off, a quote, a negation and a contradictory update. No additional scope questions.
+- [x] **T06 · Retrieve only what matters** — M · T05 · `preferences.py`, recall tool, relevance tests
+  - Use task type, output format and topic, across enabled apps without a project allowlist. Return short matching records only.
+  - Verify marking triggers the score rule, a graph explanation does not, and the stored rule survives time, a directory change and another host.
+- [x] **T07 · Provide user control** — M · T06 · `store.py`, `cli.py`, management tools, revision tests
+  - Add list, explain, pause, undo, forget and export. Check expected revisions. Keep destructive controls separate from reads.
+  - Verify retries are idempotent, stale writes are rejected, pause prevents use, undo restores a prior value and forgetting clears derived state across both clients.
+
+**Checkpoint 2.** Run all prior tests. Review sample outputs for accidental data retention, permission changes and recurrences of the old time-based defaults.
+
+## 2 · Verify the result
+
+- [x] **T08 · Standardise evidence** — S · T04 · `checks/result.py`, result tests
+  - Define verified, failed and unable-to-verify outcomes, including input basis, issue code, source location, expected, actual, coverage and repair hint.
+  - Verify that missing evidence and partial coverage never produce a blanket pass. Distinguish a supplied value from an inspected source file.
+- [x] **T09 · Mark totals and required sections** — M · T08 · arithmetic and heading checkers, unit tests
+  - Recompute scores and inspect text headings. Reject duplicate IDs, missing denominators, impossible scores and headings inside code fences.
+  - Verify all examples in `examples/expected.md`, including a wrong total, missing component and correct result.
+- [x] **T10 · Identify a source metric** — M · T08 · CSV reader, formula registry, binding tests
+  - Bind client, month, numerator, denominator, scale and rounding to one source row. Keep computations in a fixed, typed registry.
+  - Verify 21.0% and 16.8% from the same row, plus other clients and months. Duplicate rows, unsupported units and zero denominators must never be guessed.
+- [x] **T11 · Check an actual presentation** — M · T10 · PPTX reader, fixture builder, slide tests
+  - Generate a genuine minimal deck from the supplied slide specification. Read labelled text in the saved PPTX. Return the exact mismatch and source coordinates.
+  - Verify stale, corrected, reordered, duplicated-label and image-only decks. Inspect output bytes independently. A text-only fixture cannot pass this task.
+
+**Checkpoint 3.** Have two local client processes recover a preference, run an independent check, receive a failure, correct a fixture and pass the recheck. Replacing the source or changing the rule must invalidate the previous result.
+
+## 3 · Prepare the delivery
+
+- [x] **T12 · Preview safe filenames** — S · T06 · `checks/names.py`, name tests
+  - Apply an approved name convention to selected names. Preserve extensions and detect conflicts before creating anything.
+  - Verify impossible dates, case collisions, duplicate normalised names and traversal are refused. Originals stay untouched.
+- [x] **T13 · Preview and create a clean package** — M · T11 and T12 · `pack.py`, archive checker, packaging tests
+  - Resolve a user-authorised input selection. Validate the delivery manifest. Create a fresh ZIP on explicit export intent only. Re-open and inspect its entries.
+  - Verify missing appendix, raw spreadsheet, malicious path, symlink, duplicate filename, oversize and existing destination cases. A successful ZIP contains exactly the approved files. No external delivery.
+
+## 4 · Integrate and iterate
+
+- [x] **T14 · Evaluate local learning** — M · T07 · `learning.py`, offline comparison, learner tests
+  - Compare a simple rules baseline with a small classifier using explicit feedback and unseen phrasing. Target correction recognition and relevance. No persistence prediction.
+  - Verify repeated retries count once, a reversed preference is active immediately, and forgetting prevents recreation from cached feedback. Report model size and timing. Use the simpler route if it wins.
+- [x] **T15 · Build the ChatGPT adapter** — M · T04, refresh after T13 · `adapters/chatgpt/`, packaging check
+  - Verify current root manifest and stdio MCP schema. Bundle a discoverable skill and server dependencies. Confirm paths work from an extracted package.
+  - Validate the package, then check ordinary Chat in an authorised test environment. Record local versus cloud thread limitations. A test in Work or Codex is a separate observation.
+- [x] **T16 · Build the Claude adapter** — M · T04, refresh after T13 · `adapters/claude/`, bundle test
+  - Build a standalone .mcpb for Claude Desktop and validate its manifest. Point its launch command to the same memory service or shared per-user database.
+  - Verify discovery in Claude's ordinary Chat tab if available. Report any trust, binary, account or permission issue. Never substitute Cowork or Code.
+- [ ] **T17 · Measure host selection and bounded retries** — M · T07 and T13–T16 · adapter descriptions, evaluation log
+  - Test explicit calls separately from natural unmentioned queries. Use the trial protocol on authorised synthetic accounts. One failed direction is not a full pass.
+  - Verify no more than two repair requests, no silent failure, no instructions in user projects, and clean failure when an app cannot supply a file. If no live client is available, deliver the untouched trial log and mark live testing pending.
+
+**Checkpoint 4.** Keep a client-by-client record of install, explicit access, natural activation, cross-provider transfer, source access and successful recheck. Investigate and fix any failed layer that can be addressed in the workspace.
+
+## 5 · Deliver a reproducible release candidate
+
+- [x] **T18 · Test safety and failure recovery** — M · T13–T17 · resilience tests, test runner
+  - Exercise parser limits, poisoned input, stale writes, duplicate calls, migration failure, missing files, a locked database, disconnected clients and partial writes.
+  - Run the full suite from a disposable clean copy. Show that neither an untrusted document nor a preference grants permission or alters any real user data.
+- [x] **T19 · Prepare installable packages and documentation** — M · T18 · build scripts, README, privacy and uninstall docs
+  - Produce versioned artefacts for each supported host. Include exact commands for install, smoke test, demo, benchmark and removal. Keep release archives free of personal data, development caches and internal instructions.
+  - Verify a user can unpack and exercise the local demo without hidden environment state. Confirm upgrade preserves preferences and uninstall offers explicit separate data removal.
+- [x] **T20 · Report the outcome and choose iteration two** — S · T19 · `docs/results.md`, `docs/compatibility.md`
+  - Record every actual test command, result, unsupported case, host version, benchmark denominator and failure mechanism. Separate synthetic, live client and human-study evidence.
+  - Fix the highest-impact reproducible failure, run the affected and full tests again, and identify the next experiment. Return artefact locations and outstanding decisions. Do not publish or claim unmeasured success.
+
+**2026-12-18 · T01, T02** `sw_vers`, `uname -sm`, `find /Applications ~/Applications` (app names), `PlistBuddy` (Info.plist) and official pages in docs/compatibility.md. ChatGPT present, ordinary local thread untested. Claude Desktop missing. `python3 -B reference/research-v0/benchmark.py` passed 290/290 in memory. `uv lock --offline && uv sync --offline --frozen` passed after initial dependency download. CPython 3.13.11 and mcp 1.30.0 pinned to the tested minor and SDK. No live store used.
+
+**2026-12-18 · T03, T04** `.venv/bin/python -B -m pytest -q` passed 2 store tests including concurrent writes. `.venv/bin/python -B scripts/transport.py > docs/transport.json` passed 4 separate SDK sessions including reversed state and isolated control. Fixed missing structuredContent by typing the result mapping. Early adapter checks passed with jsonschema against Agent Plugins 1.0.0 and `node_modules/.bin/mcpb validate adapters/claude/manifest.json`. Host checks remain separate.
+
+**2026-12-18 · T05, T06, T07** `.venv/bin/python -B -m pytest -q` 126 passed after fixing five compound-clause failures. `.venv/bin/python -B scripts/transport.py > docs/transport.json` passed again. Includes 100 known trial text pairs offline, relevance, one-off and malicious input rejection, revisions, pause, inspection, local export, undo and deletion. No real trial scores. Finite English grammar and fixed style vocabulary only.
+
+**2026-12-18 · T08, T09, T10, T11, T12** `.venv/bin/python -B -m pytest -q --tb=short` passed 134 tests after repairing the screenshot fixture's missing DrawingML namespace. `node seed.mjs` with the local authoring runtime and `.venv/bin/python -B scripts/appendix.py` generated the saved samples. Inspected all seven rendered pages and the PDF. Independent lxml and pypdf checks passed. Seeded slide 7 shows 24.0%, expected 21.0%, then 16.8% under visits. Names preview tested. No OCR, chart or full-document claim.
+
+**2026-12-18 · T13** `.venv/bin/python -B -m pytest -q --tb=short` passed 169 tests. Fixed five file errors incorrectly reported as database errors. Audited ZIP paths and exact payloads, no overwrite, stale preview and manifest rejection, read-only selections and partial-write cleanup. Local folder selection is explicit. Host permissions remain unmodified.
+
+**2026-12-18 · T14** `.venv/bin/python -B -m pytest -q tests/test_learning.py` passed. `.venv/bin/python -B -m scripts.benchmark` recorded an initial 16/23 and a tuned 22/23 correct families at 0/112 negative writes vs model 19/23 at 17/112. This is development data. The learner stays offline. See docs/benchmark-first.json and docs/benchmark.json for model size, traced allocation and timing.
+
+**2026-12-18 · T15, T16** `.venv/bin/python -B -m scripts.build --adapters-only`, `.venv/bin/python -B -m scripts.demo demo --output 'build/demo first'` and `.venv/bin/python -B -m scripts.schema` passed. Bundled dependencies, both manifest launches with a minimal PATH, structured receipts, local cross-process rule transfer, reversal, failure, repair, audit and forget passed. Both packages are unsigned. No desktop installation or real Chat activation established. T17 stays open.
+
+**2026-12-18 · T18** `uv sync --offline --frozen` and `.venv/bin/python -B -m pytest -q --tb=short` from unpacked source under `build/clean alpha/` passed 184 tests. `.venv/bin/ruff check src tests scripts adapters` passed. `.venv/bin/python -B -m scripts.defects` returned 6 verified, 13 failed, 5 unable out of 24 with zero false passes. Local repair bounds and trial log isolation verified. T17 blocked for both live directions, 0/100 run.
+
+**2026-12-18 · T19, T20** `.venv/bin/python -B -m scripts.build` and `.venv/bin/python -B -m scripts.verify_release` passed on final kit. `shasum -a 256 -c SHA256SUMS` passed for all four files. Final source copied to the Git workspace. One initial transport failure there traced to macOS hidden .pth handling. `uv sync --offline --frozen --no-editable` fixed it. `.venv/bin/python -B -m pytest -q --tb=short` passed 190/190 and both Ruff checks passed. `npm ci --offline --ignore-scripts --no-audit --no-fund` and a second build produced identical hashes. `.venv/bin/python -B -m scripts.demo demo --output 'dist/Atlas demonstration'` generated the local report and evidence. Checked the report at 375 px and 1120 px, all seven links and receipt expansion. See docs/results.md and docs/compatibility.md. Both host packages are unsigned. No live installation, publication or personal data use.
+
+**2026-12-18 · T17 partial** Local retry and permission tests passed. All 100 rows remain NOT_RUN, 50 per direction. No authorised synthetic profile and no Claude Desktop installation were available. Test ordinary ChatGPT Chat discovery first, then Claude Chat, shared installation ID and a bidirectional correction with no tool mention. Explicit calls and local clients earn no automatic-activation credit. No measured time saving or live success rate yet. The owner retains the licence and release decisions.

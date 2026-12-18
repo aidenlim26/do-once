@@ -1,0 +1,145 @@
+[
+  {
+    "client": "A",
+    "protocol": "2025-11-25",
+    "tools": [
+      "recall_preferences",
+      "update_preference",
+      "inspect_preferences",
+      "manage_preference",
+      "verify_output",
+      "inspect_delivery",
+      "export_pack"
+    ],
+    "calls": [
+      {
+        "status": "created",
+        "outcomes": {
+          "mark.order": "created"
+        },
+        "rules": [
+          {
+            "key": "mark.order",
+            "value": "first",
+            "rule": "Show the total first.",
+            "revision": 1,
+            "reason": "marking",
+            "check": "marks",
+            "paused": false,
+            "origin": "update",
+            "source": "A",
+            "updated_utc": "2026-12-18 12:40:49"
+          }
+        ]
+      },
+      {
+        "installation": "dd32af136e32845ba804e7a4",
+        "rules": [
+          {
+            "key": "mark.order",
+            "value": "first",
+            "rule": "Show the total first.",
+            "revision": 1,
+            "reason": "marking",
+            "check": "marks"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "client": "B",
+    "protocol": "2025-11-25",
+    "tools": [
+      "recall_preferences",
+      "update_preference",
+      "inspect_preferences",
+      "manage_preference",
+      "verify_output",
+      "inspect_delivery",
+      "export_pack"
+    ],
+    "calls": [
+      {
+        "installation": "dd32af136e32845ba804e7a4",
+        "rules": [
+          {
+            "key": "mark.order",
+            "value": "first",
+            "rule": "Show the total first.",
+            "revision": 1,
+            "reason": "marking",
+            "check": "marks"
+          }
+        ]
+      },
+      {
+        "status": "superseded",
+        "outcomes": {
+          "mark.order": "superseded"
+        },
+        "rules": [
+          {
+            "key": "mark.order",
+            "value": "last",
+            "rule": "Show the total last.",
+            "revision": 2,
+            "reason": "marking",
+            "check": "marks",
+            "paused": false,
+            "origin": "update",
+            "source": "B",
+            "updated_utc": "2026-12-18 12:40:50"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "client": "A",
+    "protocol": "2025-11-25",
+    "tools": [
+      "recall_preferences",
+      "update_preference",
+      "inspect_preferences",
+      "manage_preference",
+      "verify_output",
+      "inspect_delivery",
+      "export_pack"
+    ],
+    "calls": [
+      {
+        "installation": "dd32af136e32845ba804e7a4",
+        "rules": [
+          {
+            "key": "mark.order",
+            "value": "last",
+            "rule": "Show the total last.",
+            "revision": 2,
+            "reason": "marking",
+            "check": "marks"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "client": "B",
+    "protocol": "2025-11-25",
+    "tools": [
+      "recall_preferences",
+      "update_preference",
+      "inspect_preferences",
+      "manage_preference",
+      "verify_output",
+      "inspect_delivery",
+      "export_pack"
+    ],
+    "calls": [
+      {
+        "installation": "21121abf45b2c58a1b203fa1",
+        "rules": []
+      }
+    ]
+  }
+]

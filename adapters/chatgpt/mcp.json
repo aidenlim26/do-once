@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "doonce": {
+      "type": "stdio",
+      "command": "/Library/Frameworks/Python.framework/Versions/3.13/bin/python3",
+      "args": ["-I", "-B", "-S", "${PLUGIN_ROOT}/server/main.py"],
+      "env": {"DOONCE_CLIENT":"chatgpt-desktop"},
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "manifest_version": "0.4",
+  "name": "doonce",
+  "display_name": "DoOnce",
+  "version": "0.1.0",
+  "description": "Use local preferences across desktop chats. Check marks and campaign reports against available evidence.",
+  "author": {"name": "DoOnce"},
+  "server": {
+    "type": "python",
+    "entry_point": "server/main.py",
+    "mcp_config": {
+      "command": "/Library/Frameworks/Python.framework/Versions/3.13/bin/python3",
+      "args": ["-I", "-B", "-S", "${__dirname}/server/main.py"],
+      "env": {"DOONCE_CLIENT":"claude-desktop"}
+    }
+  },
+  "tools_generated": true,
+  "compatibility": {"platforms": ["darwin"], "runtimes": {"python": ">=3.13.0 <3.14.0"}}
+}

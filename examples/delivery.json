@@ -1,0 +1,17 @@
+{
+  "client": "Atlas",
+  "period": "2026-12",
+  "metric": "conversion",
+  "source": "campaign.csv",
+  "numerator": "signups",
+  "denominator": "unique_visitors",
+  "percentage_decimals": 1,
+  "rounding": "ROUND_HALF_UP",
+  "archive_name": "Atlas_2026-12.zip",
+  "size_limit_bytes": 20000000,
+  "allowed_and_required": [
+    "Reports/Atlas_2026-12_Performance.pptx",
+    "Supporting/Appendix.pdf"
+  ],
+  "forbidden_extensions": [".csv", ".xls", ".xlsx", ".xlsm"]
+}
