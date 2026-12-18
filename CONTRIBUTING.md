@@ -1,5 +1,11 @@
 # Development
 
+## Mac companion
+
+Use [the Swift build and test commands](companion/README.md#build-locally). Keep both editions functional without dependencies or network access. Verify with synthetic data and temporary profiles. Record fixture coverage separately from live provider evidence. The companion ships in its own archives.
+
+## MCP connector
+
 Use a clean checkout, CPython 3.13, uv and Node with npm. The host adapters target macOS arm64. The source tests need no desktop chat account. Run from the source directory.
 
 ```sh

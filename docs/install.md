@@ -1,5 +1,7 @@
 # Install and use DoOnce 0.2.0
 
+This page covers the 0.2 MCP connector. See the [0.3 Mac companion guide](../companion/README.md) for the standalone apps.
+
 ## Local requirements
 
 Use an Apple Silicon Mac. The tested host environment is macOS 27.0.1. Both packages look for the Python.org macOS universal2 **3.13** framework at the absolute path below. Homebrew, the development venv and a shell alias do not satisfy that launcher. The kit contains the remaining production dependencies. No downloads happen at first use.

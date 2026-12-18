@@ -1,5 +1,7 @@
 # Desktop compatibility
 
+This page covers the 0.2 MCP connector. See the [0.3 Mac companion guide](../companion/VERIFICATION.md) for the standalone apps.
+
 Initial 0.1.0 inventory on 18 December 2026, macOS 27.0.1 (26A434), Apple Silicon. Checked application bundles in /Applications and ~/Applications with find and read the ChatGPT Info.plist. The initial inventory used app metadata. A later check found the 0.1.0 plugin enabled in local configuration. That does not prove it is callable in ordinary Chat. Account, plan, execution mode, network and native memory settings unknown. No authorised synthetic profile provided.
 
 | Ordinary surface | App installed | Adapter installed | Discoverable | Explicit call | Natural invocation | Transfer, file access, recheck | Blocked or untested |

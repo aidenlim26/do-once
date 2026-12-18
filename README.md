@@ -1,6 +1,22 @@
 # DoOnce
 
-A local MCP connector for corrections you want to keep and work you can check. This macOS alpha targets ordinary ChatGPT and Claude desktop conversations.
+DoOnce learns corrections on your Mac and applies them to future AI replies. Edit a score, sign-off or spelling in the local result. Choose whether to keep the change. On the next reply, DoOnce applies relevant preferences and rechecks the text before offering a checked copy.
+
+## Start with the Mac companion · 0.3.1
+
+**DoOnce Offline** is the recommended download. It runs in App Sandbox with no network client or server entitlement. Paste a reply from any provider or invoke the clipboard check from the menu bar. The optional **DoOnce** edition adds experimental native draft assistance for selected apps. Both use local dictionaries. Neither needs MCP, an account, a backend or a Python installation.
+
+[Install and run the demo](companion/README.md) · [Privacy and data locations](companion/PRIVACY.md) · [Tests and limits](companion/VERIFICATION.md)
+
+To teach a change you made in a different editor, first send the original text through **Services → Check reply with DoOnce**. Select your revised version in that editor, choose **Compare my edit with DoOnce** and review the suggested change before saving. No background clipboard access is needed. The [sample replies](companion/Resources/Try%20It) use fictional scores.
+
+Try **Conversion rate** in the demo. With the same 16.9% answer on the left, switch the local denominator between 629 visits and 431 unique visitors. The checked copy switches between 11.6% and 16.9%. No AI provider is involved.
+
+Only supported checks in a DoOnce handoff are enforceable. Provider responses and ordinary Copy or Send remain under the host’s control. The companion cannot guarantee automatic invocation, model compliance or factual accuracy for arbitrary text.
+
+## Earlier MCP connector · 0.2.0
+
+This separate macOS alpha targets ordinary ChatGPT and Claude desktop conversations. The following instructions apply to that connector.
 
 **What works today** — Two independent MCP clients can launch the packaged servers, share one SQLite store, reverse a rule, detect a stale PowerPoint metric and rebuild a checked ZIP. Both adapters are unsigned. Neither has a verified ordinary-chat session. The host chooses when to call a tool.
 

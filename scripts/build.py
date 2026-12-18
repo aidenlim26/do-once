@@ -33,8 +33,15 @@ BLOCKED = {
     ".ruff_cache",
 }
 FORBID_SUFFIX = (".pyc", ".sqlite", ".sqlite3", ".log", ".pyo")
+COMPANION_GUIDES = (
+    "companion/README.md",
+    "companion/PRIVACY.md",
+    "companion/VERIFICATION.md",
+    "companion/Resources/Try It",
+)
 SOURCE_DIRS = ("docs", "scripts", "adapters", "src", "tests", "evaluation", "examples")
 SOURCE_FILES = (
+    *COMPANION_GUIDES,
     "README.md",
     "CONTRIBUTING.md",
     "pyproject.toml",
@@ -165,6 +172,7 @@ def main():
         for name in HOSTS.values():
             copy(DIST / name, kit / name)
         for path in [
+            *COMPANION_GUIDES,
             "README.md",
             "CONTRIBUTING.md",
             "docs",

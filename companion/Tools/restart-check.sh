@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=.build/test
+for input in Sources/DoOnceCore/*.swift; do
+  if [[ ! -f "$out/libDoOnceCore.a" || "$input" -nt "$out/libDoOnceCore.a" ]]; then
+    echo "Run Tools/swift.sh test first." >&2
+    exit 2
+  fi
+done
+xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macosx14.0" \
+  -module-cache-path .build/modules -I "$out" -L "$out" -lDoOnceCore \
+  Sources/DoOnce/AppModel.swift Tools/RestartCheck.swift -o "$out/RestartCheck"
+exec "$out/RestartCheck"

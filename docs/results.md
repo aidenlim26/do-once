@@ -1,5 +1,7 @@
 # DoOnce 0.2.0 test record
 
+This page covers the 0.2 MCP connector. See the [0.3 Mac companion guide](../companion/VERIFICATION.md) for the standalone apps.
+
 18 December 2026 · Apple Silicon · macOS 27.0.1
 
 ## ChatGPT web control

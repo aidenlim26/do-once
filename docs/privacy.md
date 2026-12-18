@@ -1,5 +1,7 @@
 # Data handling
 
+This page covers the 0.2 MCP connector. See the [0.3 Mac companion guide](../companion/PRIVACY.md) for the standalone apps.
+
 DoOnce starts when a desktop client launches the local stdio server or you run a command. It has no web listener, separate account, analytics endpoint, scheduler, keyboard access, screen capture, transcript import, vault reader or automatic upload.
 
 ## What stays on the Mac
