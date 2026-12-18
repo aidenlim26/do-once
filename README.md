@@ -4,9 +4,15 @@ A local MCP connector for corrections you want to keep and work you can check. T
 
 **What works today** — Two independent MCP clients can launch the packaged servers, share one SQLite store, reverse a rule, detect a stale PowerPoint metric and rebuild a checked ZIP. Both adapters are unsigned. Neither has a verified ordinary-chat session. The host chooses when to call a tool.
 
+## See whether the connector actually ran
+
+Open **Check Activity.command** in the 0.2.0 kit for a timed local receipt dashboard. Open **Blind Test.command** to change a hidden conversion rule between two identical prompts without modifying your preferences. Both need matching 0.2.0 adapters to observe a real desktop client. [Follow the test and read the evidence](docs/attribution.md).
+
+In two fresh ChatGPT web chats the same prompt returned **16.9%** twice. The hidden definitions required **11.6%** and **16.9%**. The website had no connection to the local trial store. A separate offline replay rejected the first result and verified the second. [Results and boundaries](docs/results.md).
+
 ## Run the demonstration
 
-Unpack `DoOnce-0.1.0-macOS-arm64.zip` on Apple Silicon with the Python.org 3.13 framework installed. Open Terminal in the unpacked folder. The kit includes the Python dependencies.
+Unpack `DoOnce-0.2.0-macOS-arm64.zip` on Apple Silicon with the Python.org 3.13 framework installed. Open Terminal in the unpacked folder. The kit includes the Python dependencies.
 
 ```sh
 /bin/sh ./doonce smoke
@@ -54,4 +60,4 @@ The supported English grammar is finite. Short paragraphs and style are guidance
 - [Supported preferences](docs/preferences.md) and [demonstration outline](docs/demo.md)
 - [Ordinary-chat trial protocol](evaluation/README.md)
 
-Working title and release candidate only. No public distribution or project licence has been approved.
+This is an unsigned alpha. The project licence remains undecided.

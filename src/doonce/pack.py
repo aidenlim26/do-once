@@ -259,8 +259,15 @@ def evaluate(fd, spec, grant, active, mode, approval):
     override = grant.get("overrides", {})
     denominator = override.get("denominator", denominator)
     decimals = override.get("decimals", decimals)
+    # Keep all versions in the preview digest. Attribute the calculation only
+    # to rules that actually supplied its denominator or precision.
+    applied = {
+        key: versions[key]
+        for key, field in (("report.definition", "denominator"), ("report.precision", "decimals"))
+        if key in versions and field not in override
+    }
     check = campaign.verify(
-        source, slides, spec.client, spec.period, denominator, decimals, versions
+        source, slides, spec.client, spec.period, denominator, decimals, applied
     )
     check["overrides"] = override
     if mode == "conversion":

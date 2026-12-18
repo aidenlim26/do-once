@@ -14,6 +14,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 .venv/bin/python -B -m scripts.defects
 .venv/bin/python -B -m scripts.build
 .venv/bin/python -B -m scripts.verify_release
+.venv/bin/python -B -m scripts.replay_web
 .venv/bin/python -B -m scripts.demo demo
 ```
 

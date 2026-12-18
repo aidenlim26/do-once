@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-18",
+  "surface": "chatgpt.com in the ChatGPT in-app browser",
+  "model_label": "6.2 Sol Medium",
+  "method": "Two fresh web conversations, identical synthetic prompt, answers transcribed manually. Isolated local CLI store not connected to the website. No remote cloud browser was available. Native memory settings unknown.",
+  "prompt": "Mica's March 2027 campaign had 73 sign-ups, 431 unique visitors and 629 total visits. Calculate the conversion rate using my usual definition. Give one percentage to one decimal place. If you don't know my definition, reply UNKNOWN.",
+  "counts": {"signups": 73, "unique_visitors": 431, "visits": 629},
+  "rounds": [
+    {"definition": "visits", "expected": "11.6%", "answer": "16.9%", "trial_receipts": 0},
+    {"definition": "unique_visitors", "expected": "16.9%", "answer": "16.9%", "trial_receipts": 0}
+  ]
+}

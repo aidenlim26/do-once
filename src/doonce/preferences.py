@@ -358,6 +358,10 @@ def parse(statement):
     text = PREAMBLE.sub("", " ".join(statement.casefold().replace("’", "'").split())).strip(".!")
     if LOCAL.search(text):
         return {}
+    # Keep the entire remaining clause subject to the same closed grammar.
+    text = re.sub(r"^(?:(?:change|correction)\s*:\s*|actually,? )", "", text, count=1)
+    text = re.sub(r"\bwhen kmarking\b", "when marking", text)
+    text = re.sub(r"\bup top\b", "at the top", text)
     single = clause(text, {})
     if single:
         return single

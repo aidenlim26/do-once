@@ -19,6 +19,8 @@ def verify():
         base = Path(tmp)
         with ZipFile(DIST / (PREFIX + "-macOS-arm64.zip")) as z:
             z.extractall(base)
+            for name in ("Blind Test.command", "Check Activity.command"):
+                assert z.getinfo(PREFIX + "/" + name).external_attr >> 16 & 0o111
         kit = base / PREFIX
         home = base / "Test Home"
         home.mkdir()
@@ -29,12 +31,13 @@ def verify():
             "DOONCE_TEST_DIR": str(home / "Isolated Data"),
         }
 
-        def run(*args, as_json=False):
+        def run(*args, as_json=False, answers=None):
             r = subprocess.run(
                 ["/bin/sh", kit / "doonce", *args],
                 env=env,
                 cwd=base,
                 text=True,
+                input=answers,
                 capture_output=True,
                 timeout=150,
             )
@@ -70,6 +73,26 @@ def verify():
         assert all(
             text in preview for text in ["24.0%", "21.0%", "16.8%", "15/20", "Failed", "Verified"]
         )
+        dashboard = (base / "Saved Demo/Activity.html").read_text()
+        assert all(
+            t in dashboard
+            for t in [
+                "update_preference",
+                "recall_preferences",
+                "inspect_delivery",
+                "delivery held",
+                "r1",
+            ]
+        )
+        blind = (base / "Saved Demo/Blind.html").read_text()
+        assert all(t in blind for t in ["16.9%", "11.6%", "Matched", "Verified", "Synthetic SDK"])
+        empty = base / "Empty capture.html"
+        run("activity", "--capture", empty, answers="\n")
+        assert "No tool receipts recorded" in empty.read_text()
+        control = base / "No host.html"
+        run("probe", control, answers="16.9%\n16.9%\n")
+        assert control.read_text().count("No receipt") == 4
+        assert not (home / "Isolated Data/rules.sqlite3").exists()
         doctor = run("doctor", as_json=True)
         assert doctor["rules"] == 0 and doctor["mcp"] == "1.30.0"
         print("Kit Python", doctor["python"], "SDK", doctor["mcp"], flush=True)

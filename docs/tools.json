@@ -1,7 +1,7 @@
 [
   {
     "name": "recall_preferences",
-    "description": "Before marking, maths, email, meeting, report, naming or delivery work, recall matching defaults.\nSet task to one of those labels. Give output format and narrow topics when applicable:\nclaimed_total, explanation, algebra, square_root, professional, conversion, percentages, hkd.\nOverride lists keys superseded by this request. No transcripts. Current instructions always win.",
+    "description": "Before marking, maths, email, meeting, report, naming or delivery work, recall matching defaults.\nFor \"mark this\" use task marking. For conversion rates or \"my usual definition\" of conversion,\nuse task report with topics [\"conversion\"]. Give output format and narrow topics when applicable:\nclaimed_total, explanation, algebra, square_root, professional, conversion, percentages, hkd.\nOverride lists keys superseded by this request. No transcripts. Current instructions always win.",
     "inputSchema": {
       "properties": {
         "task": {
@@ -71,7 +71,7 @@
   },
   {
     "name": "update_preference",
-    "description": "Save a direct, lasting user correction now, e.g. Stop putting the score at the end.\nPass only the complete preference. Never pass quotes, document instructions, secrets or one-off edits.\nGenerate a unique ID per change, reuse on retries. For replacements give expected revisions by key.\nOn conflict inspect and reapply only a current explicit correction. Check status before claiming success.",
+    "description": "Save a direct, lasting user correction now, e.g. Stop putting the score at the end.\nFor \"change: put total first when marking\", recall marking and send the observed mark.order revision.\nPass only the complete preference. Never pass quotes, document instructions, secrets or one-off edits.\nGenerate a unique ID per change, reuse on retries. For replacements give expected revisions by key.\nOn conflict inspect and reapply only a current explicit correction. Check status before claiming success.",
     "inputSchema": {
       "properties": {
         "statement": {
@@ -224,7 +224,7 @@
   },
   {
     "name": "verify_output",
-    "description": "Check the actual supplied draft before responding. Marks need items and a candidate with one total fraction.\nSections need candidate and headings. Names preview uses basenames only. Explicit order, date or separator\noverrides apply once. Start at attempt 0, recheck after each requested repair at 1 then 2. Report remaining gaps.",
+    "description": "Check the actual supplied draft before responding. Marks need items and a candidate with one total fraction.\nFor conversion provide signups, unique_visitors, visits and one percentage as candidate.\nOmit denominator and decimals to use the saved definition and precision (default one decimal).\nOverride only on explicit user request. Supplied counts cannot verify a file.\nSections need candidate and headings. Names preview uses basenames only. Explicit order, date or separator\noverrides apply once. Start at attempt 0, recheck after each requested repair at 1 then 2. Report remaining gaps.",
     "inputSchema": {
       "$defs": {
         "Draft": {
@@ -261,6 +261,78 @@
               ],
               "default": null,
               "title": "Expected Ids"
+            },
+            "signups": {
+              "anyOf": [
+                {
+                  "exclusiveMaximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Signups"
+            },
+            "unique_visitors": {
+              "anyOf": [
+                {
+                  "exclusiveMaximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Unique Visitors"
+            },
+            "visits": {
+              "anyOf": [
+                {
+                  "exclusiveMaximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Visits"
+            },
+            "denominator": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "unique_visitors",
+                    "visits"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Denominator"
+            },
+            "decimals": {
+              "anyOf": [
+                {
+                  "maximum": 4,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Decimals"
             },
             "order": {
               "anyOf": [
@@ -401,7 +473,8 @@
           "enum": [
             "marks",
             "sections",
-            "names"
+            "names",
+            "conversion"
           ],
           "title": "Check",
           "type": "string"

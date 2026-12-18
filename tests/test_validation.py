@@ -56,4 +56,5 @@ def test_explicit_binding_for_one_export(tmp_path):
         "denominator": "unique_visitors",
         "decimals": 1,
     }
+    assert r["conversion"]["rule_revisions"] == {}
     assert store.active()["report.definition"]["value"] == "visits"

@@ -11,6 +11,24 @@ from .checks import names
 
 
 def manage(args):
+    if args.command in ("activity", "probe"):
+        from . import activity, probe
+
+        if args.output.exists():
+            raise store.Problem("output_exists", "Choose a new HTML file.")
+        if args.command == "activity":
+            if args.capture:
+                return activity.write(args.output, probe.capture(), "Timed local MCP capture")
+            return activity.write(args.output)
+        print(
+            "For up to 10 minutes, connected 0.2.0 servers sharing this store will use "
+            "only test data for recall and draft checks. Other MCP calls will be blocked. "
+            "Close unrelated chats. Press Ctrl-C to stop."
+        )
+        info = probe.run()
+        report = activity.write(args.output, info, "Manual answers · isolated test")
+        report["rounds"] = info["rounds"]
+        return report
     if args.command == "trace":
         from .diagnostics import configure
 
@@ -99,6 +117,12 @@ def main():
     p.add_argument("label", choices=["relevant", "irrelevant", "correction", "rejected"])
     p.add_argument("phrase")
     p.add_argument("request_id")
+    sub.add_parser("probe").add_argument("output", type=Path)
+    p = sub.add_parser("activity")
+    p.add_argument("output", type=Path)
+    p.add_argument(
+        "--capture", action="store_true", help="Capture only this session for up to 10 minutes"
+    )
     sub.add_parser("trace").add_argument("mode", choices=["on", "off", "status"])
     p = sub.add_parser("stage")
     p.add_argument("directory", type=Path)
@@ -117,6 +141,8 @@ def main():
     args = parser.parse_args()
     try:
         result = manage(args)
+    except KeyboardInterrupt:
+        parser.exit(130, "Cancelled.\n")
     except store.Problem as exc:
         result = exc.result()
     except (OSError, ValueError, TypeError) as exc:

@@ -55,11 +55,7 @@ def metric(data, client, period, denominator, decimals=1, units="percent"):
     numerator = int(row[2])
     index = HEADERS.index(denominator)
     count = int(row[index])
-    if not count:
-        raise ValueError("zero_denominator")
-    rate = (Decimal(numerator) * 100 / count).quantize(
-        Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP
-    )
+    display = rate_display(numerator, count, decimals)
     return {
         "client": client,
         "period": period,
@@ -73,8 +69,67 @@ def metric(data, client, period, denominator, decimals=1, units="percent"):
         "scale": 100,
         "rounding": "ROUND_HALF_UP",
         "decimals": decimals,
-        "display": f"{rate}%",
+        "display": display,
     }
+
+
+def rate_display(signups, count, decimals):
+    if not count:
+        raise ValueError("zero_denominator")
+    rate = (Decimal(signups) * 100 / count).quantize(
+        Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP
+    )
+    return f"{rate}%"
+
+
+def supplied(candidate, signups, unique_visitors, visits, denominator, decimals):
+    scope = "One supplied percentage only. Source row, transcription and final reply unchecked."
+    basis = "supplied_values"
+    location = "Supplied conversion rate"
+    if denominator not in DENOMINATORS:
+        return missing(
+            "missing_definition",
+            "Recall the definition or request an explicit denominator.",
+            location,
+            basis,
+            scope,
+        )
+    count = unique_visitors if denominator == "unique_visitors" else visits
+    if signups is None or count is None:
+        return missing(
+            "missing_counts", f"Supply signups and {denominator}.", location, basis, scope
+        )
+    if not count:
+        return missing(
+            "zero_denominator", "The conversion rate is undefined.", location, basis, scope
+        )
+    expected = rate_display(signups, count, decimals)
+    if not re.fullmatch(r"[0-9]{1,14}(?:[.][0-9]{1,8})?%", candidate):
+        return missing(
+            "unsupported_claim_units",
+            "Supply exactly one percentage.",
+            location,
+            basis,
+            scope,
+            expected=expected,
+        )
+    delta = Decimal(candidate[:-1]) - Decimal(expected[:-1])
+    return result(
+        OK if candidate == expected else FAIL,
+        "conversion" if candidate == expected else ("wrong_rate" if delta else "wrong_precision"),
+        basis,
+        location,
+        scope,
+        expected,
+        candidate,
+        "" if candidate == expected else f"Use {expected} and recheck.",
+        numerator=signups,
+        denominator=denominator,
+        denominator_count=count,
+        decimals=decimals,
+        rounding="ROUND_HALF_UP",
+        percentage_points=f"{delta:+f}",
+    )
 
 
 def tree(data):

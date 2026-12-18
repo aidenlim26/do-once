@@ -1,4 +1,4 @@
-# Install and use DoOnce 0.1.0
+# Install and use DoOnce 0.2.0
 
 ## Local requirements
 
@@ -14,17 +14,23 @@ From the distribution folder, verify the four files using the supplied sums. A c
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip -q DoOnce-0.1.0-macOS-arm64.zip
-cd DoOnce-0.1.0
+unzip -q DoOnce-0.2.0-macOS-arm64.zip
+cd DoOnce-0.2.0
 /bin/sh ./doonce smoke
 /bin/sh ./doonce demo
 ```
 
 Smoke and demo leave no host configuration behind. `doctor` reports the local installation ID and opens or creates the normal database. Run it only in the intended profile.
 
+## Check activation after installation
+
+Use the [two guided tests](attribution.md) in the unpacked kit. **Check Activity.command** opens a timed capture of tool metadata. **Blind Test.command** uses disposable hidden preferences to test retrieval. The launchers write a timestamped HTML report beside the kit and open it in the default browser. Use the Terminal commands in the guide if you prefer a different output location. ChatGPT web cannot launch this local server.
+
+For an existing 0.1.0 installation, rebuild the local catalog in a **new** folder with the 0.2.0 kit. Back up the old plugin folder, replace just its contents with the new catalog's `plugins/doonce` contents, and refresh or reinstall the local plugin through the desktop app. Keep any other marketplace entries and never edit the host cache. For Claude, use the new extension file. Restart and verify the reported adapter version in a capture before testing. The SQLite schema is unchanged.
+
 ## Claude Desktop Chat · experimental
 
-Use the direct `DoOnce-0.1.0-Claude.mcpb`. In Claude Desktop, go to Settings → Desktop app → Manage beside Extensions → Advanced settings → Install Extension. Choose the file and review permissions. Older builds may use Settings → Extensions. A managed account can restrict custom extensions. See [Anthropic's instructions](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
+Use the direct `DoOnce-0.2.0-Claude.mcpb`. In Claude Desktop, go to Settings → Desktop app → Manage beside Extensions → Advanced settings → Install Extension. Choose the file and review permissions. Older builds may use Settings → Extensions. A managed account can restrict custom extensions. See [Anthropic's instructions](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
 
 Open a new ordinary Chat. Check whether DoOnce is available. A plugin referencing a local server follows [different mode restrictions](https://support.claude.com/en/articles/11725091-when-to-use-desktop-and-web-connectors). Do not count a test in another mode.
 

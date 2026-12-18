@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from stat import S_ISDIR, S_ISREG
 
@@ -20,7 +21,21 @@ class Problem(Exception):
         return {"status": "error", "code": self.code, "hint": self.hint}
 
 
+_trial = ContextVar("trial_directory", default=None)
+
+
+@contextmanager
+def using(directory):
+    token = _trial.set(directory)
+    try:
+        yield
+    finally:
+        _trial.reset(token)
+
+
 def root():
+    if _trial.get() is not None:
+        return _trial.get()
     test = os.getenv("DOONCE_TEST_DIR")
     if test is not None:
         path = Path(test)

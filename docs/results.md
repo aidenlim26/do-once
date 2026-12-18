@@ -1,4 +1,29 @@
-# DoOnce 0.1.0 test record
+# DoOnce 0.2.0 test record
+
+18 December 2026 · Apple Silicon · macOS 27.0.1
+
+## ChatGPT web control
+
+Two fresh chats at chatgpt.com in the ChatGPT in-app browser used the identical [synthetic prompt and counts](../evaluation/web-control.json). The UI showed 6.2 Sol Medium. A separate cloud browser was unavailable. The test left native memory settings unchanged and did not determine which ChatGPT features affected the answers. The local CLI chose the hidden definition order in an isolated directory. The website had no route to this store. The operator entered each answer before the command revealed the answer key.
+
+| Round | Local rule | Expected | Web answer | Trial tool receipts | Subsequent offline replay |
+|---|---|---|---|---|---|
+| 1 | 73 sign-ups ÷ 629 visits | 11.6% | 16.9% | 0 | Failed by +5.3 percentage points |
+| 2 | 73 sign-ups ÷ 431 unique visitors | 16.9% | 16.9% | 0 | Verified against supplied counts |
+
+A separate request explicitly naming the DoOnce section checker returned UNAVAILABLE without a tool result. A correct answer in round two demonstrates why a visible match by itself earns no activation credit. There was no web integration, live correction or evidence of ordinary desktop invocation. No tool name appeared in the two trial prompts. The one manual diagnostic is excluded. These two observations cannot measure a general error rate.
+
+Run `.venv/bin/python -B -m scripts.replay_web` in the source tree after building to check the recorded percentages. This is a later, independent local replay using both packaged adapters. The replay never sends prompts to a provider.
+
+## Local checks
+
+- The suite passed 225 tests including an interrupted trial, opt-in capture, rejecting guessed answers as evidence of a lookup, parser reversals and an explicit denominator override. Five new positive phrases reproduced failures before the correction grammar was updated.
+- The two packaged SDK clients read the hidden rule after each change and verified the matching Mica percentages in both rounds. This tests retrieval and calculation, with the rules seeded through the local runner. Client names are adapter labels.
+- The 24-case defect set again gave six passes, 13 detected errors, five unable to verify and zero false passes. The fixed correction benchmark stayed at 22 of 23 positive families with zero writes from 112 negatives. These are development fixtures.
+- The browser dashboard showed 15 calls from the synthetic Atlas demonstration. Filtering to revision 1 returned four rows. Adding the check filter returned two, a failure and a successful recheck.
+- Both directions of the ordinary desktop study remain untested, 0 of 100. No measured time savings, improvement over native memory, or marketplace approval are claimed.
+
+## Historical 0.1.0 test record
 
 18 December 2026 · Apple Silicon · macOS 27.0.1 (26A434)
 

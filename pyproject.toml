@@ -1,6 +1,6 @@
 [project]
 name = "doonce"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local MCP preferences and evidence checks for desktop chat"
 requires-python = ">=3.13,<3.14"
 dependencies = ["mcp==1.30.0", "defusedxml==0.7.1", "pydantic>=2.11,<3"]

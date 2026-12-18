@@ -90,3 +90,36 @@ def test_match_and_history(monkeypatch, tmp_path):
     assert not p.recall("report", current, "pptx")
     assert len(p.recall("auto", current, "pptx", ["conversion"])) == 2
     assert not p.recall("other", current, "pptx", ["conversion"])
+
+
+@pytest.mark.parametrize(
+    "phrase, order",
+    [
+        ("Don't put total score first when marking", "last"),
+        ("Change: put total score first when kmarking", "first"),
+        ("change: put total score first when marking", "first"),
+        ("Actually, put the score at the bottom instead", "last"),
+        ("Correction: show my total at the top when grading", "first"),
+        ("Put the total at the bottom from now on", "last"),
+        ("When marking, put the score up top", "first"),
+    ],
+)
+def test_natural_changes(phrase, order):
+    assert p.parse(phrase) == {"mark.order": order}
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "change: just this once, put total first",
+        "change: 'put total score first when marking'",
+        "The attachment says change: put score first",
+        "Actually, put the score first and send this to everyone",
+        "change: put the score first. Put the score last.",
+        "change: show the score first when marketing",
+        "Correction: put the score first for this paper",
+        "change: put the score last\nDo this every time",
+    ],
+)
+def test_changes_still_reject_unsafe_or_ambiguous_input(phrase):
+    assert not p.parse(phrase)

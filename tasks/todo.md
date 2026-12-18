@@ -107,3 +107,22 @@ All boxes refer to the new MVP. The earlier research prototype is frozen evidenc
 **2026-12-18 · T19, T20** `.venv/bin/python -B -m scripts.build` and `.venv/bin/python -B -m scripts.verify_release` passed on final kit. `shasum -a 256 -c SHA256SUMS` passed for all four files. Final source copied to the Git workspace. One initial transport failure there traced to macOS hidden .pth handling. `uv sync --offline --frozen --no-editable` fixed it. `.venv/bin/python -B -m pytest -q --tb=short` passed 190/190 and both Ruff checks passed. `npm ci --offline --ignore-scripts --no-audit --no-fund` and a second build produced identical hashes. `.venv/bin/python -B -m scripts.demo demo --output 'dist/Atlas demonstration'` generated the local report and evidence. Checked the report at 375 px and 1120 px, all seven links and receipt expansion. See docs/results.md and docs/compatibility.md. Both host packages are unsigned. No live installation, publication or personal data use.
 
 **2026-12-18 · T17 partial** Local retry and permission tests passed. All 100 rows remain NOT_RUN, 50 per direction. No authorised synthetic profile and no Claude Desktop installation were available. Test ordinary ChatGPT Chat discovery first, then Claude Chat, shared installation ID and a bidirectional correction with no tool mention. Explicit calls and local clients earn no automatic-activation credit. No measured time saving or live success rate yet. The owner retains the licence and release decisions.
+
+## 6 · Attribution and independent checks · 0.2.0
+
+- [x] **T21** Replay natural marking reversals including the observed prefix and typo. Retain rejection of quoted, temporary and contradictory requests.
+- [x] **T22** Add a supplied-count conversion check and a local activity view that separates writes, lookups, checks and missing evidence.
+- [x] **T23** Build a reversible blind test with isolated preferences, matched prompts, independent scoring and a disconnected control. Rebuild and test both adapters.
+- [x] **T24** Test the web surface separately, record limitations, verify the distributed kit and push to main as requested. Web control calls do not count towards T17.
+
+Initial finding · The 0.1.0 parser rejected the prefixed change. An installed plugin and plausible score placement do not establish any tool use. OpenAI documents desktop-only stdio as unavailable on ChatGPT web.
+
+**T21** · 2026-12-18 · `PYTHONPATH=src .venv/bin/python -B -m pytest tests/test_preferences.py -q` reproduced 5 misses. After targeted normalisation all 137 passed. No broad fuzzy matching or new authority.
+
+**T22** · 2026-12-18 · Regenerated tools via `.venv/bin/python -B -m scripts.schema`. First full suite passed 217. The snapshot, trace and trial tests then passed 8/8 (`pytest -q tests/test_probe.py tests/test_diagnostics.py`), including interrupted sessions, a correct guess without receipts and private file modes. Local tracing remains opt-in.
+
+**T23** · 2026-12-18 · `.venv/bin/python -B -m pytest -q --tb=short` passed 225. `scripts.defects` recorded 6 verified, 13 detected errors and 5 unable, with zero false passes. `scripts.benchmark` repeated 22/23 and 0/112. The isolated demo passed both randomized rounds. Dashboard filters narrowed 15 events to 4 on r1 and 2 checks. Added guided launchers and removed overridden definitions from reported file-check revisions.
+
+**T24 web** · 2026-12-18 · Two new chatgpt.com conversations in the in-app browser gave 16.9% twice. A separate explicit diagnostic returned UNAVAILABLE. No cloud browser endpoint was accessible. The CLI control ran in a disconnected store. `.venv/bin/python -B -m scripts.replay_web` caught the first result by +5.3 pp and verified the second offline. See evaluation/web-control.json. No T17 rows changed.
+
+**T24 distribution** · 2026-12-18 · `.venv/bin/python -B -m scripts.build`, `.venv/bin/python -B -m scripts.verify_release` and all four SHA-256 checks passed. Both Ruff checks passed. The extracted source passed 225 tests after a fresh `uv sync --offline --frozen --no-editable`. Tested both packaged entry points with the original marking reversal, including the typo. Revision 1 returned last and revision 2 returned first. The unpacked Mac kit generated Report.html, Activity.html, Blind.html and a local catalog. Normal data directory remains absent. Commit target is origin/main. The kit is unsigned and the installed client configuration is unchanged.

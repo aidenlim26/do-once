@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from zipfile import ZipFile
 
-from doonce import pack
+from doonce import __version__, activity, diagnostics, pack, probe, store
 
 from .fixtures import EXAMPLES, build
 from .transport import client, roundtrip
@@ -19,7 +19,11 @@ RELEASE = ROOT if (ROOT / "server/lib").is_dir() else ROOT / "dist"
 
 def launches(tmp, release=RELEASE):
     configs = []
-    for host, pattern in (("ChatGPT", "*-ChatGPT.zip"), ("Claude", "*-Claude.mcpb")):
+
+    for host, pattern in (
+        ("ChatGPT", f"DoOnce-{__version__}-ChatGPT.zip"),
+        ("Claude", f"DoOnce-{__version__}-Claude.mcpb"),
+    ):
         (path,) = release.glob(pattern)
         target = tmp / (host + " extension")
         with ZipFile(path) as z:
@@ -50,10 +54,38 @@ def launches(tmp, release=RELEASE):
     return configs
 
 
+def blind_demo(output, configs):
+    """SDK-only positive control. The reader only gets the rule via MCP."""
+    base = store.root()
+
+    def respond(number, deadline):
+        adapter = configs[number - 1]
+
+        def invoke(tool, **args):
+            return client(base, "AB"[number - 1], [(tool, args)], **adapter)["calls"][0]
+
+        lookup = invoke("recall_preferences", task="report", topics=["conversion"])
+        (rule,) = lookup["rules"]
+        assert rule["key"] == "report.definition"
+        counts = dict(signups=73, unique_visitors=431, visits=629)
+        answer = f"{100 * counts['signups'] / counts[rule['value']]:.1f}%"
+        checked = invoke(
+            "verify_output", check="conversion", draft=dict(candidate=answer, **counts)
+        )
+        assert checked["status"] == "verified"
+        return answer
+
+    info = probe.run(respond)
+    assert all(r["correct"] and r["recalls"] and r["checks"] for r in info["rounds"])
+    assert info["rounds"][0]["answer"] != info["rounds"][1]["answer"]
+    activity.write(output / "Blind.html", info, "Synthetic SDK control · no desktop chats")
+
+
 def demonstrate(tmp, output, configs):
     data = tmp / "private demonstration"
     os.environ["DOONCE_TEST_DIR"] = str(data)
     output.mkdir(parents=True, exist_ok=False)
+    diagnostics.configure("on")
     trace = []
 
     def call(label, *steps):
@@ -193,6 +225,14 @@ def demonstrate(tmp, output, configs):
     (output / "receipts.json").write_text(json.dumps(trace, indent=2) + "\n")
     from .report import write_report
 
+    diagnostics.configure("off")
+    activity.write(
+        output / "Activity.html",
+        diagnostics.snapshot(),
+        "Synthetic SDK demonstration · no desktop chats",
+    )
+    blind_demo(output, configs)
+    say("Two isolated SDK rounds matched the hidden definitions and verified supplied counts.")
     write_report(output)
     return archive
 

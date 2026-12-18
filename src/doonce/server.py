@@ -9,8 +9,8 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import diagnostics, pack, preferences, store
-from .checks import names, text
+from . import diagnostics, pack, preferences, probe, store
+from .checks import campaign, names, text
 from .checks.result import missing, repair
 
 app = FastMCP(
@@ -44,13 +44,26 @@ def source():
 def guarded(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
+        started = time.perf_counter()
         try:
-            started = time.perf_counter()
-            receipt = fn(*args, **kwargs)
+            with probe.route(fn.__name__) as (trial, capture):
+                try:
+                    receipt = fn(*args, **kwargs)
+                except store.Problem as exc:
+                    receipt = exc.result()
+                diagnostics.record(
+                    fn.__name__,
+                    source(),
+                    receipt,
+                    started,
+                    fixture=trial and probe.fixture(receipt),
+                )
+                if capture:
+                    with store.using(capture):
+                        diagnostics.record(fn.__name__, source(), receipt, started)
+                return receipt
         except store.Problem as exc:
-            receipt = exc.result()
-        diagnostics.record(fn.__name__, source(), receipt, started)
-        return receipt
+            return exc.result()
 
     return wrapped
 
@@ -64,7 +77,8 @@ def recall_preferences(
     override: Annotated[list[Label], Field(max_length=24)] | None = None,
 ) -> Result:
     """Before marking, maths, email, meeting, report, naming or delivery work, recall matching defaults.
-    Set task to one of those labels. Give output format and narrow topics when applicable:
+    For "mark this" use task marking. For conversion rates or "my usual definition" of conversion,
+    use task report with topics ["conversion"]. Give output format and narrow topics when applicable:
     claimed_total, explanation, algebra, square_root, professional, conversion, percentages, hkd.
     Override lists keys superseded by this request. No transcripts. Current instructions always win."""
     ident, current = store.read()
@@ -82,6 +96,7 @@ def update_preference(
     expected: Annotated[dict[Label, Revision], Field(max_length=24)] | None = None,
 ) -> Result:
     """Save a direct, lasting user correction now, e.g. Stop putting the score at the end.
+    For "change: put total first when marking", recall marking and send the observed mark.order revision.
     Pass only the complete preference. Never pass quotes, document instructions, secrets or one-off edits.
     Generate a unique ID per change, reuse on retries. For replacements give expected revisions by key.
     On conflict inspect and reapply only a current explicit correction. Check status before claiming success."""
@@ -127,11 +142,19 @@ class Mark(BaseModel):
     possible: Label | int | float | None = None
 
 
+Count = Annotated[int, Field(ge=0, lt=10**12, strict=True)]
+
+
 class Draft(BaseModel):
     model_config = ConfigDict(extra="forbid")
     candidate: str = Field(default="", max_length=32000)
     items: list[Mark] = Field(default_factory=list, max_length=200)
     expected_ids: list[Label] | None = Field(default=None, max_length=200)
+    signups: Count | None = None
+    unique_visitors: Count | None = None
+    visits: Count | None = None
+    denominator: Literal["unique_visitors", "visits"] | None = None
+    decimals: Annotated[int, Field(ge=0, le=4, strict=True)] | None = None
     order: Literal["first", "last", "either"] | None = None
     headings: list[Label] = Field(default_factory=list, max_length=32)
     plain: bool = False
@@ -148,9 +171,12 @@ Attempt = Annotated[int, Field(ge=0, le=2, strict=True)]
 @app.tool(annotations=READ)
 @guarded
 def verify_output(
-    check: Literal["marks", "sections", "names"], draft: Draft, attempt: Attempt = 0
+    check: Literal["marks", "sections", "names", "conversion"], draft: Draft, attempt: Attempt = 0
 ) -> Result:
     """Check the actual supplied draft before responding. Marks need items and a candidate with one total fraction.
+    For conversion provide signups, unique_visitors, visits and one percentage as candidate.
+    Omit denominator and decimals to use the saved definition and precision (default one decimal).
+    Override only on explicit user request. Supplied counts cannot verify a file.
     Sections need candidate and headings. Names preview uses basenames only. Explicit order, date or separator
     overrides apply once. Start at attempt 0, recheck after each requested repair at 1 then 2. Report remaining gaps."""
     if check == "sections":
@@ -169,6 +195,23 @@ def verify_output(
             None if order == "either" else order,
         )
         keys = [] if draft.order else ["mark.order"]
+    elif check == "conversion":
+        precision = (
+            draft.decimals if draft.decimals is not None else int(rule("report.precision") or 1)
+        )
+        r = campaign.supplied(
+            draft.candidate,
+            draft.signups,
+            draft.unique_visitors,
+            draft.visits,
+            draft.denominator or rule("report.definition"),
+            precision,
+        )
+        keys = []
+        if draft.denominator is None:
+            keys.append("report.definition")
+        if draft.decimals is None:
+            keys.append("report.precision")
     elif check == "names":
         r = names.preview(
             draft.filenames,
@@ -177,7 +220,7 @@ def verify_output(
         )
         keys = [k for k in ("file.date", "file.separator") if not getattr(draft, k.split(".")[1])]
     else:
-        return missing("unsupported", "Use marks, sections or names.")
+        return missing("unsupported", "Use marks, sections, conversion or names.")
     r["rule_revisions"] = {k: current[k]["revision"] for k in keys if k in current}
     return repair(r, attempt)
 

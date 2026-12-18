@@ -71,5 +71,5 @@ footer{{padding:28px 0 55px}}@media(max-width:600px){{body{{font-size:16px}}td,t
 <p>B received {len(b[3]["rules"])} marking rules for the graph explanation. After A forgot the rule, B found {len(f[0]["rules"])} active marking rules.</p></section>
 <section><small>04 &nbsp; / &nbsp; Evidence</small><h2>{len(trace)} independent sessions</h2>
 <p>Expand a session for actual tool receipts. Timings include process startup. The client labels identify test programs.</p>
-{evidence}</section><footer><a href="receipts.json">All receipts as JSON</a></footer></main></body></html>"""
+{evidence}</section><footer><a href="receipts.json">All receipts as JSON</a> · <a href="Activity.html">Connector activity</a> · <a href="Blind.html">Blind test</a></footer></main></body></html>"""
     (folder / "Report.html").write_text(body, encoding="utf-8")

@@ -113,7 +113,10 @@ def bundle(source, out, prefix=""):
                 raise ValueError(f"Local path in {rel}")
             item = ZipInfo(prefix + rel.as_posix(), (2026, 12, 18, 0, 0, 0))
             item.external_attr = (
-                0o100755 if rel.name in ("doonce", "Demo.command") else 0o100644
+                0o100755
+                if rel.name
+                in ("doonce", "Demo.command", "Blind Test.command", "Check Activity.command")
+                else 0o100644
             ) << 16
             z.writestr(item, data, compress_type=ZIP_DEFLATED)
     with ZipFile(temp) as z:
@@ -181,7 +184,14 @@ def main():
             ],
         ]:
             copy(ROOT / path, kit / path)
-        for name in ["run.py", "doonce", "Demo.command", "catalog.py"]:
+        for name in [
+            "run.py",
+            "doonce",
+            "Demo.command",
+            "Blind Test.command",
+            "Check Activity.command",
+            "catalog.py",
+        ]:
             copy(ROOT / "adapters" / name, kit / name)
         bundle(kit, DIST / (PREFIX + "-macOS-arm64.zip"), PREFIX + "/")
         clean = tmp / "source"
