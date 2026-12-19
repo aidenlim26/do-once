@@ -1,37 +1,32 @@
-DoOnce for Mac  •  0.3.1  •  Apple Silicon
+DoOnce for Mac   •   0.4.0   •   Apple Silicon, macOS 14 or later
 
-Use one edition. Each has its own dictionary on this Mac.
+Choose one edition
 
-DoOnce Offline is the recommended download. macOS App Sandbox is enabled without network permissions. You can use it with text from any AI app. DoOnce is an optional experimental edition with additional draft assistance. It runs outside App Sandbox. Both editions work without an account, a server, Python or an MCP connector.
+DoOnce is the companion. It can prepare visible instructions and check answers in supported native chat layouts. Automatic access is experimental. Each app needs your permission. There is no DoOnce account, server or public database.
 
-Install
-Unzip the download. Move the app to Applications and open it. This preview is signed locally and has no Apple notarization. macOS may block a copy downloaded from the internet. Leave security settings in place. You can build the provided source locally with Apple Command Line Tools.
+DoOnce Offline uses Apple’s App Sandbox without network permissions. Paste text, use Services or choose the clipboard check. There is no automatic access to other apps. Each edition has its own dictionary.
 
-Try it without saving
-Open Check a reply → Try a demo → Score placement. The sample total is two marks too high. Switch rule moves the corrected 15.5/20. In Conversion rate, switch between visits and visitors. The identical answer changes between 11.6% and 16.9%. Exit demo discards the sample dictionary.
+Quit any earlier copy of the same edition first. Move your chosen app to Applications and open it. The preview is locally signed and has no Apple notarization. If macOS blocks it, keep your security settings in place and use the source build directions in README.md.
 
-Teach one preference
-In Your request, enter “Put the total last when marking.” Choose Save preference. Paste these four lines into Original reply.
+Try it in 30 seconds
 
-Total: 14/15
-Q1 4/5
-Q2 3/5
-Q3 5/5
+Choose Overview → Try a sample chat. The fictional student earned 15.5/20. The original answer says 17.5/20. Switch between Total last and Total first to see the same input checked with different rules. Quick send skips insertion. Missing row blocks the checked copy. Draft one follow-up and choose Send sample. This simulation never contacts a provider or changes your dictionary.
 
-Look for one total of 12/15 at the bottom. Move that total to the first line in the result. Choose Learn & copy. Clear the open text and try the lines again. The next total should appear first.
+Use your own chats
 
-Teach a word
-Clear open text. Paste “Try Do Once today.” into Original reply. Edit the result to say “Try DoOnce today.” Choose Save term & copy. Word replacements are case-sensitive. Avoid entering private information.
+1. On Overview, pick Total last or Total first and choose Save preference. Or open Dictionary to pick a different rule.
+2. In Apps & privacy, allow drafts for an app you use and choose Enable learning & instructions. Select Check replies beside that app if you want answer checks too. Automatic retry drafts are a separate option.
+3. Choose Request Accessibility, allow the exact DoOnce app in macOS settings if you trust it, then check permission. An older build’s permission may not apply. The unsent test under Compatibility tests uses only “Mark this.” in a new blank chat. Review and discard it.
+4. Close the window. The menu bar stays active. Use a native foreground chat as usual. Focus an empty message box, type “Mark this.” and pause briefly. Look for matching instructions in the box. You control Send. A provider can see drafts, including added instructions.
+5. Check Activity for evidence. Inserted confirms that DoOnce saw its change in the draft. Matched confirms the new message. Checked confirms the local result. A provider’s answer on its own proves none of these.
+6. If DoOnce finds a fix, choose Preview to read it without leaving the chat. Choose Copy checked on the card or Copy checked reply from the menu bar within two minutes. The AI app’s original stays unchanged. Only supported preferences and calculations are checked. Verify the source data separately.
 
-Learn an edit made in another app
-The Try It folder contains three synthetic replies. Save “Put the total last when marking” and clear open text first. Open 1 Original in TextEdit and select all. Choose Services → Check reply with DoOnce from the application menu. Open 2 My edit, select all and choose Compare my edit with DoOnce. Offline services have Offline at the end of the name. Review Total first and click Learn & copy. Clear open text. Try 3 Next reply through Check reply again. A single 19.5/25 (78%) should appear on the first line. Undo learning or turn off the rule when done. The in-app demos are a separate way to try this without saving.
+If nothing happens
 
-Use with everyday chat
-Copy an answer in your AI app. Open the DoOnce menu bar icon and choose Check & copy clipboard text. Or enable Control–Option–Command–D under Apps & privacy. Invoke it only when you want DoOnce to read the current copy. A successful check replaces your clipboard with plain text. If the app cannot check it, the original copy remains. Review the status before pasting. Add the original request when the check needs source numbers.
+A fast send, unfamiliar layout, changed window or missing permission can prevent automatic checks. Use Services → Check reply with DoOnce, paste into Check a reply, or copy a reply and choose Check & copy clipboard text in the menu bar. Control–Option–Command–D is optional. DoOnce never monitors your clipboard.
 
-Your provider’s answer stays in the chat unchanged. DoOnce can enforce supported preferences on the copy it checks. Plain text up to 32 KB only. Ordinary Copy and Send are outside its control.
+Teach an edit
 
-Privacy
-Preferences persist locally as a private, unencrypted file. Activity lasts for the current session. Close the window to clear its reply and request. Pause & clear stops assistance. Quit from the menu bar. Use Dictionary → Forget everything to remove saved entries. Clearing DoOnce does not clear other apps or clipboard histories. Online AI apps can process anything in their own input fields.
+Use the three fictional files in Try It. Start with Total last. Send the selection in 1 Original through Check reply with DoOnce. Use Compare my edit with DoOnce on 2 My edit. Review Total first, choose Learn & copy and clear open text. Check 3 Next reply. You should see 19.5/25 (78%) first. These actions can change your real dictionary and clipboard. Use Undo learning to reverse the change.
 
-The optional edition requires separate opt-in for each supported app and each automatic behaviour. Accessibility is broad. Only grant it if you trust this build. To try a single fixed phrase, open Apps & privacy → Unsent ChatGPT test. Keep other assistance off and follow the instructions in a new blank chat. Never send the test. A quick Send can skip preparation. Review every draft. See the full guide for details.
+You can enable login launch and quiet startup in Apps & privacy. Pause & clear stops assistance and clears temporary text. Quit fully stops the app. For details, read README.md, PRIVACY.md and VERIFICATION.md.

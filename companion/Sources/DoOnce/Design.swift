@@ -44,6 +44,14 @@ struct SectionHead: View {
 }
 
 @MainActor enum LocalCopy {
+    static func write(for model: AppModel) -> (String) -> Bool {
+        { text in
+            guard model.testing else { return put(text) }
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            return put(text, on: board) && board.string(forType: .string) == text
+        }
+    }
     @discardableResult static func put(_ string: String) -> Bool {
         put(string, on: .general)
     }
@@ -73,12 +81,15 @@ struct PrivateText: NSViewRepresentable {
             guard let view = notification.object as? NSTextView else { return }
             editor.content = view.string
         }
-        func textView(_ view: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?)
+        func textView(
+            _ view: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?
+        )
             -> Bool
         {
             guard let replacementString else { return true }
             let remaining =
-                view.string.utf8.count - (view.string as NSString).substring(with: affectedCharRange).utf8.count
+                view.string.utf8.count
+                - (view.string as NSString).substring(with: affectedCharRange).utf8.count
             if remaining + replacementString.utf8.count > Engine.maxBytes {
                 NSSound.beep()
                 return false
@@ -152,8 +163,9 @@ struct MainView: View {
             VStack(alignment: .leading, spacing: 15) {
                 if model.loadFailed {
                     HStack {
-                        Label("Dictionary unavailable", systemImage: "exclamationmark.triangle").foregroundStyle(
-                            .orange)
+                        Label("Dictionary unavailable", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(
+                                .orange)
                         Spacer()
                         Button("Reload") { model.reload() }
                     }
@@ -168,6 +180,7 @@ struct MainView: View {
                     }
                 } else {
                     switch model.page {
+                    case .home: HomeView(model: model)
                     case .check: CheckView(model: model).id(model.editorID)
                     case .dictionary: DictionaryView(model: model).id(model.editorID)
                     case .activity: ActivityView(model: model)
@@ -200,7 +213,8 @@ struct MainView: View {
                     .background(
                         LinearGradient(
                             colors: [
-                                Color(red: 0.12, green: 0.59, blue: 0.53), Color(red: 0, green: 0.33, blue: 0.34),
+                                Color(red: 0.12, green: 0.59, blue: 0.53),
+                                Color(red: 0, green: 0.33, blue: 0.34),
                             ],
                             startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: RoundedRectangle(cornerRadius: 10))

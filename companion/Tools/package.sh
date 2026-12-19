@@ -7,7 +7,7 @@ stage=$(cat .build/apps/stage.txt)
 output="$PWD/../dist"
 work=$(mktemp -d "${TMPDIR:-/tmp}/DoOncePackages.XXXXXXXX")
 mkdir -p "$output"
-version=0.3.1
+version=0.4.0
 cpu=$(uname -m)
 Tools/audit.sh "$stage"
 examples=("1 Original.txt" "2 My edit.txt" "3 Next reply.txt")

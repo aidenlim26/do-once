@@ -4,23 +4,94 @@
     import DoOnceCore
     import Security
 
-    /// The only cross-application code in the optional companion. No keyboard or
-    /// pasteboard polling. No traversal of windows, conversations, replies or buttons.
-    @MainActor final class ProviderMonitor {
+    /// The standard edition's opt-in, foreground-only adapter. No keyboard or
+    /// clipboard stream. Message discovery requires separate consent.
+    @MainActor final class ProviderMonitor: NSObject {
         private let model: AppModel
         private var job: Task<Void, Never>?
-        private var session = Assist()
+        private var wake: Task<Void, Never>?
+        private let changes = ComposerChanges()
+        var leftProvider: (() -> Void)?
+        private var session = LiveSession<AccessibleNode>(AssistancePolicy())
         private var field: AXUIElement?
+        private var window: AXUIElement?
         private var process: NSRunningApplication?
         private var provider: Provider?
+        private var suspended = Set<Notification.Name>()
+        private static let wakeEvents: [Notification.Name: Notification.Name] = [
+            NSWorkspace.didWakeNotification: NSWorkspace.willSleepNotification,
+            NSWorkspace.screensDidWakeNotification: NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.sessionDidBecomeActiveNotification: NSWorkspace.sessionDidResignActiveNotification,
+        ]
 
-        init(model: AppModel) { self.model = model }
-        private func clear(_ status: String) {
-            if field != nil {
-                session.reset()
-                field = nil
+        init(model: AppModel) {
+            self.model = model
+            super.init()
+            if !model.testing {
+                let events =
+                    Array(Self.wakeEvents.keys) + Array(Self.wakeEvents.values)
+                    + [
+                        NSWorkspace.didActivateApplicationNotification,
+                        NSWorkspace.didDeactivateApplicationNotification,
+                    ]
+                for event in events {
+                    NSWorkspace.shared.notificationCenter.addObserver(
+                        self, selector: #selector(workspaceChanged(_:)), name: event, object: nil)
+                }
             }
+            changes.changed = { [weak self] in
+                guard let self, self.wake == nil else { return }
+                self.wake = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(25))
+                    guard !Task.isCancelled, let self else { return }
+                    self.wake = nil
+                    self.tick()
+                }
+            }
+        }
+        /// Cancel at the app boundary even if focus returns before the next
+        /// polling interval. Do not carry a reply preview across user sessions.
+        @objc func workspaceChanged(_ note: Notification) {
+            if Self.wakeEvents.values.contains(note.name) {
+                suspended.insert(note.name)
+                model.dismissAnswer()
+                update()
+            } else if let reason = Self.wakeEvents[note.name] {
+                if suspended.remove(reason) != nil && suspended.isEmpty { update() }
+            } else if note.name == NSWorkspace.didDeactivateApplicationNotification {
+                guard let process,
+                    note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication == process
+                else { return }
+                self.process = nil
+                provider = nil
+                clear("Waiting for an enabled app")
+            } else if job != nil && !model.inspecting && suspended.isEmpty && field == nil {
+                tick()
+            }
+        }
+        private func clear(_ status: String) {
+            if field != nil { leftProvider?() }
+            wake?.cancel()
+            wake = nil
+            changes.stop()
+            session.clear()
+            field = nil
+            window = nil
+            model.canRetry = false
             model.assistance = status
+        }
+
+        func stop() {
+            job?.cancel()
+            job = nil
+            process = nil
+            provider = nil
+            clear("Off")
+        }
+
+        func resetTurn() {
+            session.protect()
+            model.canRetry = false
         }
 
         func update() {
@@ -28,11 +99,8 @@
                 model.inspecting = false
                 model.inspection = "Inspection cancelled."
             }
-            job?.cancel()
-            job = nil
-            process = nil
-            provider = nil
-            clear("Off")
+            stop()
+            guard suspended.isEmpty else { return }
             model.trusted = AXIsProcessTrusted()
             guard model.liveAllowed else { return }
             guard model.trusted else {
@@ -42,7 +110,8 @@
             job = Task { [weak self] in
                 while !Task.isCancelled {
                     self?.tick()
-                    try? await Task.sleep(for: .milliseconds(400))
+                    let delay = self?.field == nil ? 400 : (self?.session.checking == true ? 450 : 220)
+                    try? await Task.sleep(for: .milliseconds(delay))
                 }
             }
         }
@@ -51,7 +120,9 @@
         /// Expose only the presence of an empty, identified composer and its capabilities.
         func inspect() {
             update()
-            guard !model.paused, !model.testing, model.example == nil, !model.apps.isEmpty, model.trusted else {
+            guard suspended.isEmpty, !model.paused, !model.testing, model.example == nil, !model.apps.isEmpty,
+                model.trusted
+            else {
                 return
             }
             job?.cancel()
@@ -97,7 +168,8 @@
             }
             var writable: DarwinBoolean = false
             let supported =
-                AXUIElementIsAttributeSettable(box, kAXSelectedTextAttribute as CFString, &writable) == .success
+                AXUIElementIsAttributeSettable(box, kAXSelectedTextAttribute as CFString, &writable)
+                == .success
                 && writable.boolValue && Self.caretAtEnd(box, "")
             return service.rawValue
                 + (supported
@@ -120,7 +192,9 @@
                 let installed = ids.contains {
                     NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
                 }
-                let running = ids.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }
+                let running = ids.flatMap {
+                    NSRunningApplication.runningApplications(withBundleIdentifier: $0)
+                }
                 let signed = running.contains { signatureMatches($0, name) }
                 print(
                     "\(name.rawValue) installed = \(installed), running = \(!running.isEmpty), verified running identity = \(signed)"
@@ -147,16 +221,22 @@
 
         private func tick() {
             guard model.liveAllowed, AXIsProcessTrusted() else {
+                model.dismissAnswer()
                 update()
                 return
             }
             guard let front = NSWorkspace.shared.frontmostApplication,
                 let id = front.bundleIdentifier,
-                let service = model.apps.first(where: { $0.identifiers.contains(id) })
+                let service = model.apps.first(where: {
+                    $0.identifiers.contains(id) && model.policy(for: $0).enabled
+                })
             else {
                 process = nil
                 provider = nil
-                clear("Waiting for an enabled app")
+                if field != nil { clear("Waiting for an enabled app") }
+                if model.assistance != "Waiting for an enabled app" {
+                    model.assistance = "Waiting for an enabled app"
+                }
                 return
             }
             if front != process || provider != service {
@@ -167,53 +247,213 @@
                 }
                 process = front
                 provider = service
+                session = LiveSession(model.policy(for: service))
+                if let recent = model.recent, recent.provider != service { model.dismissAnswer() }
             }
             let target = AXUIElementCreateApplication(front.processIdentifier)
-            guard AXUIElementSetMessagingTimeout(target, 0.12) == .success,
-                let box = Self.focus(target, pid: front.processIdentifier, service: service)
+            guard AXUIElementSetMessagingTimeout(target, 0.1) == .success,
+                let anchor = Self.element(target, kAXFocusedWindowAttribute),
+                Self.owned(anchor, by: front)
             else {
-                clear("No supported \(service.rawValue) message box")
+                clear("Waiting for a \(service.rawValue) window")
                 return
             }
-            if field == nil || !CFEqual(field, box) {
-                session.reset()
-                field = box
-            }
-            guard let raw = Self.draft(box) else {
-                clear("Waiting for a short plain-text draft")
+            if let window, !CFEqual(window, anchor) { clear("Window changed") }
+            let focused = Self.focus(target, pid: front.processIdentifier, service: service)
+            let box: AXUIElement
+            var newlyFocused = false
+            if let focused {
+                box = focused
+                if field == nil || !CFEqual(field, box) {
+                    clear("\(service.rawValue) · Ready")
+                    newlyFocused = true
+                    field = box
+                    window = anchor
+                    model.witnessed(.composer, in: service)
+                    changes.watch(box, pid: front.processIdentifier)
+                }
+            } else if let field, session.waitingForClear || session.checking,
+                Self.attribute(field, kAXNumberOfCharactersAttribute) as? Int == 0
+            {
+                // A click on Send can move focus onto a button. Only continue
+                // an already bound turn, with its known box confirmed empty.
+                box = field
+            } else {
+                clear("Waiting for a \(service.rawValue) message box")
                 return
             }
-            let label = service.rawValue + " · message box"
-            if !model.assistance.hasPrefix(service.rawValue) { model.assistance = label }
-            guard
-                let action = session.sample(
-                    raw, time: ProcessInfo.processInfo.systemUptime, library: model.library,
-                    learn: model.assistLearn, prepare: model.assistPrepare)
-            else { return }
-            guard model.liveAllowed, NSWorkspace.shared.frontmostApplication == front, !front.isTerminated,
-                let same = Self.focus(target, pid: front.processIdentifier, service: service), CFEqual(box, same),
-                Self.draft(same) == raw
+            guard sameWindow(front, target, anchor, box),
+                let raw = Self.draft(box, limit: session.expectedLength),
+                raw.isEmpty || (focused != nil && Self.caretAtEnd(box, raw))
             else {
-                clear("Draft changed. Skipped.")
+                session.protect()
+                model.canRetry = false
+                model.assistance = "\(service.rawValue) · Skipping this draft"
                 return
             }
-
-            switch action {
-            case .learn(let choices):
-                model.set(choices, origin: .instruction, from: service)
+            let policy = model.policy(for: service)
+            let reader = makeReader(service, front, target, anchor, box)
+            let root = AccessibleNode(element: anchor)
+            let now = ProcessInfo.processInfo.systemUptime
+            let event = session.sample(
+                draft: raw, now: now, library: model.library, newlyFocused: newlyFocused,
+                locate: {
+                    guard policy.usesMessages, let list = reader.locate(in: root),
+                        self.confirmDraft(raw, front, target, anchor, box, service)
+                    else { return nil }
+                    return list
+                },
+                refresh: { list in
+                    guard policy.usesMessages, let feed = reader.locate(in: root), feed.container == list
+                    else { return nil }
+                    return feed
+                },
+                read: { message, list in
+                    guard policy.usesMessages, message.speaker == .user || policy.check else {
+                        return .unsupported
+                    }
+                    return reader.read(message, in: list)
+                },
+                append: { original, text in
+                    policy.prepare && self.confirmDraft(original, front, target, anchor, box, service)
+                        && self.currentDictionary()
+                        && Self.append(text, after: original, box: box, app: front)
+                })
+            guard let event else { return }
+            guard sameWindow(front, target, anchor, box) else {
+                clear("Conversation changed")
+                return
+            }
+            let prefix = service.rawValue + " · "
+            switch event {
+            case .idle, .tracking, .unsupported:
+                model.canRetry = false
+                if model.recent != nil { model.dismissAnswer() }
+                switch event {
+                case .unsupported:
+                    model.assistance = prefix + "Message list unavailable. Use Services."
+                    model.reportUnsupported(service)
+                case .tracking: model.assistance = prefix + "Matching request"
+                default: model.assistance = prefix + "Ready"
+                }
+            case .insertionFailed:
+                model.assistance = prefix + "Review the draft"
+                model.record(
+                    prefix + "Couldn’t verify insertion. Check your message before sending.",
+                    "exclamationmark.circle")
+            case .prepared(let tracking):
+                model.notePrepared(service)
                 model.assistance =
-                    service.rawValue + (model.problem.isEmpty ? " · preference recognised" : " · save failed")
-            case .prepare(let preview):
-                guard Self.append(preview, after: raw, box: same, app: front) else {
-                    model.assistance = service.rawValue + " · check draft manually"
+                    prefix + ((policy.check && !tracking) ? "Prepared · check manually" : "Prepared")
+            case .learned(let choices, let sent):
+                if !sent && !confirmDraft(raw, front, target, anchor, box, service) { return }
+                model.learn(choices, from: service, sent: sent)
+                model.assistance =
+                    prefix + (model.problem.isEmpty ? "Preference recognised" : "Couldn’t save")
+            case .progress(let progress):
+                switch progress {
+                case .awaitingUser: model.assistance = prefix + "Confirming message"
+                case .responding:
+                    model.witnessed(.confirmed, in: service)
+                    model.assistance = prefix + "Waiting for the answer"
+                case .settling:
+                    model.witnessed(.confirmed, in: service)
+                    model.assistance = prefix + "Checking completion"
+                case .stopped(let reason):
+                    model.assistance = prefix + reason.rawValue
                     model.record(
-                        "Could not verify \(service.rawValue) draft. Inspect it before sending.",
-                        "exclamationmark.circle")
+                        prefix + reason.rawValue + " Use Services for a manual check.", "circle.dashed")
+                default: break
+                }
+            case .result(let report):
+                guard currentDictionary(), Self.draft(box) == "" else {
+                    clear("Answer changed. Check manually.")
                     return
                 }
-                model.assistance = service.rawValue + " · prepared"
-                model.record("Prepared \(service.rawValue) draft. You control Send.", "pencil")
+                model.witnessed(.completed, in: service)
+                model.present(report, from: service)
+                model.assistance = prefix + (model.recent?.title ?? "No matching check")
+                if model.automaticFollowUp, model.canRetry {
+                    if model.prepareRetry(report.id) { model.assistance = prefix + "Review the follow-up" }
+                    model.cardChanged?()
+                }
             }
+        }
+
+        /// No retries from a detached window, earlier chat or nonempty field.
+        func prepareRetry(_ id: UUID) -> Bool {
+            guard model.liveAllowed, let front = process, let service = provider,
+                model.policy(for: service).check, let box = field, let anchor = window,
+                model.recent?.provider == service, currentDictionary()
+            else { return false }
+            let target = AXUIElementCreateApplication(front.processIdentifier)
+            guard AXUIElementSetMessagingTimeout(target, 0.1) == .success,
+                confirmDraft("", front, target, anchor, box, service)
+            else { return false }
+            let reader = makeReader(service, front, target, anchor, box)
+            return session.prepareFollowUp(
+                id: id, now: ProcessInfo.processInfo.systemUptime, library: model.library,
+                refresh: { list in
+                    guard let feed = reader.locate(in: AccessibleNode(element: anchor)),
+                        feed.container == list
+                    else { return nil }
+                    return feed
+                },
+                read: { reader.read($0, in: $1) },
+                insert: { text in
+                    self.confirmDraft("", front, target, anchor, box, service)
+                        && Self.append(text, after: "", box: box, app: front)
+                })
+        }
+
+        private func currentDictionary() -> Bool {
+            guard let disk = model.store else { return false }
+            guard let contents = try? disk.load() else { return false }
+            return contents == model.library || (contents.count == 0 && model.library.count == 0)
+        }
+
+        private func makeReader(
+            _ service: Provider, _ app: NSRunningApplication, _ target: AXUIElement,
+            _ anchor: AXUIElement, _ box: AXUIElement
+        ) -> MessageReader<AccessibleMessages> {
+            let tree = AccessibleMessages(pid: app.processIdentifier) { [weak self] in
+                guard let self, self.model.policy(for: service).usesMessages,
+                    self.sameWindow(app, target, anchor, box),
+                    Self.attribute(box, kAXNumberOfCharactersAttribute) as? Int == 0
+                else { return false }
+                return true
+            }
+            return MessageReader(tree, for: service)
+        }
+
+        private func sameWindow(
+            _ app: NSRunningApplication, _ target: AXUIElement,
+            _ anchor: AXUIElement, _ box: AXUIElement
+        ) -> Bool {
+            model.liveAllowed && AXIsProcessTrusted() && !app.isTerminated
+                && NSWorkspace.shared.frontmostApplication == app
+                && Self.element(target, kAXFocusedWindowAttribute).map { CFEqual($0, anchor) } == true
+                && Self.element(box, kAXWindowAttribute).map { CFEqual($0, anchor) } == true
+        }
+
+        private func confirmDraft(
+            _ value: String, _ app: NSRunningApplication, _ target: AXUIElement,
+            _ anchor: AXUIElement, _ box: AXUIElement, _ service: Provider
+        ) -> Bool {
+            sameWindow(app, target, anchor, box)
+                && Self.focus(target, pid: app.processIdentifier, service: service).map { CFEqual($0, box) }
+                    == true
+                && Self.draft(box) == value && Self.caretAtEnd(box, value)
+        }
+        private static func element(_ item: AXUIElement, _ key: String) -> AXUIElement? {
+            guard let value = attribute(item, key), CFGetTypeID(value) == AXUIElementGetTypeID() else {
+                return nil
+            }
+            return (value as! AXUIElement)
+        }
+        private static func owned(_ item: AXUIElement, by app: NSRunningApplication) -> Bool {
+            var owner: pid_t = 0
+            return AXUIElementGetPid(item, &owner) == .success && owner == app.processIdentifier
         }
 
         static func append(_ preview: String, after raw: String, box: AXUIElement, app: NSRunningApplication)
@@ -239,7 +479,9 @@
             guard AXUIElementCopyAttributeValue(box, key as CFString, &result) == .success else { return nil }
             return result
         }
-        private static func text(_ box: AXUIElement, _ key: String) -> String? { attribute(box, key) as? String }
+        private static func text(_ box: AXUIElement, _ key: String) -> String? {
+            attribute(box, key) as? String
+        }
 
         static func focus(_ target: AXUIElement, pid: pid_t, service: Provider) -> AXUIElement? {
             guard let item = attribute(target, kAXFocusedUIElementAttribute),
@@ -252,20 +494,26 @@
                 let role = text(box, kAXRoleAttribute), role == "AXTextArea",
                 service.accepts(
                     role: role, subrole: text(box, kAXSubroleAttribute) ?? "",
-                    labels: [kAXPlaceholderValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute].compactMap {
-                        text(box, $0)
-                    })
+                    labels: [kAXPlaceholderValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute]
+                        .compactMap {
+                            text(box, $0)
+                        })
             else { return nil }
             return box
         }
-        static func draft(_ box: AXUIElement) -> String? {
-            guard let length = attribute(box, kAXNumberOfCharactersAttribute) as? Int, (0...600).contains(length),
+        static func draft(_ box: AXUIElement, limit: Int = 600) -> String? {
+            guard let length = attribute(box, kAXNumberOfCharactersAttribute) as? Int,
+                (0...limit).contains(length),
                 let value = text(box, kAXValueAttribute), value.utf16.count == length,
                 !value.contains("\u{FFFC}")
             else { return nil }
             return value
         }
         static func caretAtEnd(_ box: AXUIElement, _ value: String) -> Bool {
+            if let selections = attribute(box, kAXSelectedTextRangesAttribute) as? [Any], selections.count > 1
+            {
+                return false
+            }
             guard let range = attribute(box, kAXSelectedTextRangeAttribute),
                 CFGetTypeID(range) == AXValueGetTypeID()
             else { return false }

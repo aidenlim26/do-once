@@ -2,9 +2,11 @@
 
 DoOnce learns corrections on your Mac and applies them to future AI replies. Edit a score, sign-off or spelling in the local result. Choose whether to keep the change. On the next reply, DoOnce applies relevant preferences and rechecks the text before offering a checked copy.
 
-## Start with the Mac companion · 0.3.1
+## Start with the Mac companion · 0.4.0
 
-**DoOnce Offline** is the recommended download. It runs in App Sandbox with no network client or server entitlement. Paste a reply from any provider or invoke the clipboard check from the menu bar. The optional **DoOnce** edition adds experimental native draft assistance for selected apps. Both use local dictionaries. Neither needs MCP, an account, a backend or a Python installation.
+**DoOnce** is the Mac menu bar companion. In **Overview → Try a sample chat**, test a wrong total, a quick send and a missing row without an account or permissions. For ordinary chat, choose individual apps in **Apps & privacy** and inspect the evidence in **Activity**. Confirmed corrections, visible instructions, automatic answer matching and one unsent follow-up are experimental in native ChatGPT, Claude and Gemini. Mac controls and synthetic conversations have been tested. A live conversation in those providers remains unverified.
+
+**DoOnce Offline** offers the strongest isolation. It runs in App Sandbox with no network client or server entitlement. Paste a reply from any provider or invoke the clipboard check from the menu bar. Both use local dictionaries. Neither needs MCP, an account, a backend or a Python installation.
 
 [Install and run the demo](companion/README.md) · [Privacy and data locations](companion/PRIVACY.md) · [Tests and limits](companion/VERIFICATION.md)
 

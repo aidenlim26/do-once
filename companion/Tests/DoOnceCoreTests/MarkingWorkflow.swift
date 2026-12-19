@@ -66,10 +66,29 @@ func moveTotalAroundMarkdown(placement: Choice) throws {
 
 @Test func unrelatedChangesNeverTeachFromTable() {
     let changed = table.replacingOccurrences(of: "Q2 | 2.5/4", with: "Q2 | 3/4")
-    #expect(Edit.detect(before: total + "\n\n" + table, after: changed + "\n\n" + total, family: .marking) == nil)
     #expect(
-        Edit.detect(before: total + "\n\n" + table, after: table + "\n" + total + "\n" + total, family: .marking)
+        Edit.detect(before: total + "\n\n" + table, after: changed + "\n\n" + total, family: .marking) == nil)
+    #expect(
+        Edit.detect(
+            before: total + "\n\n" + table, after: table + "\n" + total + "\n" + total, family: .marking)
             == nil)
+}
+
+@Test func explainTheExactRowToReviewWithoutQuotingTheMarks() {
+    let library = profile([.scoreLast])
+    let task = Intent(library: library, prompt: "Mark this. Q1 4/5, Q2 2.5/4.")
+    for (reply, reason) in [
+        ("Q1 4/5\nQ3 1/2", "Expected Q2 before Q3"),
+        ("Q1 4/5\nQ1 2/4", "Q1 appears twice"),
+        ("Q1 6/5", "Check Q1"),
+        ("Q1 4/5", "task includes Q2"),
+        ("Q1 4/5\nQ2 2/4", "Q2 differs"),
+        ("Q1 4/5\nQ2 2.5/4\nQ3 1/2", "includes Q3 without a matching row"),
+    ] {
+        let result = Engine.check(reply, intent: task)
+        #expect(result.status == .blocked && !result.allowed && result.text == reply)
+        #expect(result.issue?.contains(reason) == true && result.issue?.contains("/") == false)
+    }
 }
 
 // A separate integer oracle generates inputs, expected sums and corrupt
@@ -101,4 +120,27 @@ func moveTotalAroundMarkdown(placement: Choice) throws {
         #expect(Engine.check(result.text, intent: task).status == .passed)
         #expect(!Engine.check(original.replacingOccurrences(of: "Q2 ", with: "Q1 "), intent: task).allowed)
     }
+}
+
+@Test func markingRecomputesRowPercentagesWithoutTouchingFeedback() {
+    let task = Intent(library: profile([.scoreFirst]), prompt: "Mark this.")
+    let reply = """
+        | Question | Marks | Percentage |
+        |---|---|---|
+        | Q1 | 7/8 | 85.2% |
+        | Q2 | 3.5/5 | 7% |
+        | Q3 | 4/6 | **66.66%** |
+        | Q4 | 5/6 | 83.3% |
+        | Total | 21/25 | 84% |
+        Feedback: Aim for 85.2% next time.
+        """
+    let corrected = Engine.check(reply, intent: task)
+    #expect(corrected.status == .repaired)
+    #expect(corrected.text.contains("| Q1 | 7/8 | 87.5% |"))
+    #expect(corrected.text.contains("| Q2 | 3.5/5 | 70% |"))
+    #expect(corrected.text.contains("| Q3 | 4/6 | **66.67%** |"))
+    #expect(corrected.text.hasPrefix("Total: 19.5/25 (78%)"))
+    #expect(corrected.text.hasSuffix("Aim for 85.2% next time."))
+    #expect(Engine.check(corrected.text, intent: task).status == .passed)
+    #expect(!Engine.check("Q1 1/2 (50.0001%)", intent: task).allowed)
 }

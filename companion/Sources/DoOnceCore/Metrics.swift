@@ -49,7 +49,8 @@ enum Marking {
         #"(?i)^(?:q(?:uestion)?\s*)?([1-9][0-9]{0,2})(?:[.):]?[ \t]+|[.:)][ \t]*|[ \t]*\|[ \t]*)"# + fraction
     static let rate = #"(?:\s*(?:\||\()?\s*[0-9]{1,3}(?:\.[0-9]+)?%\)?)?"#
     static let total =
-        #"(?i)^(?:(?:overall )?(?:total(?: score| marks?)?|score|overall))\s*[:|=]?\s*"# + fraction + rate + "$"
+        #"(?i)^(?:(?:overall )?(?:total(?: score| marks?)?|score|overall))\s*[:|=]?\s*"# + fraction + rate
+        + "$"
     static let ambiguous = Blocked(
         "Use consecutive Q1, Q2 … lines with earned/possible marks. Keep totals on separate labelled lines.")
     static let conflicting = Blocked(
@@ -66,22 +67,46 @@ enum Marking {
         var showPercent = false
         for line in text.components(separatedBy: "\n") {
             let clean = cleanLine(line)
+            var output = line
             if clean.matches(total) {
                 showPercent = showPercent || clean.contains("%")
                 continue
             }
-            if let match = clean.groups(item + rate + #"(?:\s*(?:[-–—:|]\s*|[,.] )(.+))?$"#).first {
-                guard let id = Int(match[1]), id == scores.count + 1,
-                    let score = Score(match[2], match[3]),
-                    !match[4].matches(#"[0-9]\s*/\s*[0-9]|(?i)\b(?:total|overall score)\b"#)
+            if let match = clean.groups(item + "(" + rate + ")" + #"(?:\s*(?:[-–—:|]\s*|[,.] )(.+))?$"#).first
+            {
+                guard let id = Int(match[1]) else { throw ambiguous }
+                guard scores[id] == nil else {
+                    throw Blocked("Q\(id) appears twice. Keep one row per question.")
+                }
+                guard id == scores.count + 1 else {
+                    throw Blocked(
+                        "Expected Q\(scores.count + 1) before Q\(id). Check for a missing or out-of-order row."
+                    )
+                }
+                guard let score = Score(match[2], match[3]) else {
+                    throw Blocked(
+                        "Check Q\(id). Possible marks must be positive and earned marks cannot exceed them.")
+                }
+                guard !match[5].matches(#"[0-9]\s*/\s*[0-9]|(?i)\b(?:total|overall score)\b"#)
                 else { throw ambiguous }
+                if let percent = match[4].groups(#"([0-9]+)(?:\.([0-9]+))?%"#).first {
+                    // Round to the precision already used in this cell. Only
+                    // replace the adjacent percentage, never numbers in prose.
+                    let digits = percent[2].count
+                    guard digits <= 2, let range = line.range(of: percent[0]) else { throw ambiguous }
+                    let correct =
+                        digits == 0
+                        ? "\((score.earned * 100 + score.possible / 2) / score.possible)%"
+                        : percentage(score.earned, score.possible, digits: digits)
+                    output.replaceSubrange(range, with: correct)
+                }
                 scores[id] = score
             } else if clean.matches(
                 #"(?i)^(?:q(?:uestion)?\s*[0-9]|(?:total|score|overall|final score)\b)|[0-9]\s*/\s*[0-9]|\b(?:total|overall score)\b.{0,12}\d"#
             ) {
                 throw ambiguous
             }
-            kept.append(line)
+            kept.append(output)
         }
         guard !scores.isEmpty else { throw ambiguous }
         // When the user supplied a labelled breakdown, compare every row to it.
@@ -92,12 +117,24 @@ enum Marking {
             #"(?i)\bq(?:uestion)?\s*([1-9][0-9]{0,2})\b\s*(?:earned|scored|received|[:|.=])?\s*"#
                 + fraction + #"(?![\w/]|[.,]\d|\.\.|\s*/)"#)
         if !supplied.isEmpty {
-            guard labels.count == supplied.count, supplied.count == scores.count else { throw conflicting }
+            guard labels.count == supplied.count else { throw conflicting }
             var seen = Set<Int>()
             for row in supplied {
                 guard let id = Int(row[1]), seen.insert(id).inserted,
-                    let expected = Score(row[2], row[3]), scores[id] == expected
+                    let expected = Score(row[2], row[3])
                 else { throw conflicting }
+                guard let actual = scores[id] else {
+                    throw Blocked(
+                        "The task includes Q\(id), but the answer has no row for it. Check the breakdown.")
+                }
+                guard expected == actual else {
+                    throw Blocked("Q\(id) differs from the supplied marks. Check the original breakdown.")
+                }
+            }
+            if let unexpected = scores.keys.filter({ !seen.contains($0) }).min() {
+                throw Blocked(
+                    "The answer includes Q\(unexpected) without a matching row in the task. Check the breakdown."
+                )
             }
         } else if !labels.isEmpty && prompt.matches(#"(?i)\bq(?:uestion)?\s*\d+[^/\n]{0,32}/"#) {
             throw conflicting
@@ -107,7 +144,8 @@ enum Marking {
         var label = "Total: \(Score.format(earned))/\(Score.format(possible))"
         if showPercent {
             label +=
-                " (" + percentage(earned, possible, digits: 1).replacingOccurrences(of: ".0%", with: "%") + ")"
+                " (" + percentage(earned, possible, digits: 1).replacingOccurrences(of: ".0%", with: "%")
+                + ")"
         }
         let body = kept.joined(separator: "\n").trimmingCharacters(in: .newlines)
         let separator = body.contains("|") ? "\n\n" : "\n"
@@ -123,7 +161,8 @@ func percentage(_ numerator: Int, _ denominator: Int, digits: Int) -> String {
 
 enum Conversion {
     static let required = Blocked(
-        "Include one set of counts in the task, such as 73 sign-ups, 431 unique visitors and 629 total visits.")
+        "Include one set of counts in the task, such as 73 sign-ups, 431 unique visitors and 629 total visits."
+    )
     static func count(_ text: String, _ labels: String) throws -> Int {
         let number = #"([0-9]{1,9})"#
         let rows = text.groups(#"(?i)(?<![\w.,+\-−/])"# + number + #"\s+"# + labels + #"\b"#)
@@ -144,7 +183,8 @@ enum Conversion {
             throw Blocked("Check the percentage on its own, separate from any explanation.")
         }
         guard indices.count == 1, let index = indices.first,
-            let existing = lines[index].replacingOccurrences(of: "**", with: "").trimmed.groups(pattern).first?[1]
+            let existing = lines[index].replacingOccurrences(of: "**", with: "").trimmed.groups(pattern)
+                .first?[1]
         else { throw Blocked("Give a single percentage on its own line or after “Conversion rate”.") }
         let value: String
         if choices.contains(.visits) || choices.contains(.visitors) {
@@ -188,7 +228,8 @@ enum Ratio {
             )
         else { throw Blocked("Use one assessment result on its own, such as 12/15 or 80%.") }
         let (n, d) = try amounts(prompt)
-        return asPercent ? percentage(n, d, digits: 1).replacingOccurrences(of: ".0%", with: "%") : "\(n)/\(d)"
+        return asPercent
+            ? percentage(n, d, digits: 1).replacingOccurrences(of: ".0%", with: "%") : "\(n)/\(d)"
     }
     static func report(_ text: String, prompt: String, digits: Int) throws -> String {
         let percentages = text.groups(#"(?<![\w.,\-−+])\d{1,3}(?:\.\d+)?%"#)
@@ -237,7 +278,8 @@ extension Marking {
             else { throw bad }
         } else {
             let labelled = prompt.groups(
-                #"(?i)\bq(?:uestion)?\s*([1-9][0-9]{0,2})\s*(?:earned|scored|received|[:|.=])?\s*"# + fraction)
+                #"(?i)\bq(?:uestion)?\s*([1-9][0-9]{0,2})\s*(?:earned|scored|received|[:|.=])?\s*"# + fraction
+            )
             guard labelled.count == source.count,
                 labelled.enumerated().allSatisfy({ Int($0.element[1]) == $0.offset + 1 })
             else { throw bad }

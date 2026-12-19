@@ -12,6 +12,9 @@ fi
 # Stage outside iCloud Desktop. Finder metadata on partially built bundles
 # otherwise invalidates codesign before the archives are written.
 stage=$(mktemp -d "${TMPDIR:-/tmp}/DoOnceBundle.XXXXXXXX")
+# Use the physical, canonical path when running the signed bundle. Aliased
+# /var paths with redundant slashes can trigger spurious launch warnings.
+stage=$(cd "$stage" && pwd -P)
 service_entry() {
   cat <<EOF
   <dict>
@@ -55,8 +58,8 @@ for mode in offline build; do
   <key>CFBundleIdentifier</key><string>local.doonce.$key</string>
   <key>CFBundleIconFile</key><string>DoOnce</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.3.1</string>
-  <key>CFBundleVersion</key><string>4</string>
+  <key>CFBundleShortVersionString</key><string>0.4.0</string>
+  <key>CFBundleVersion</key><string>5</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSQuitAlwaysKeepsWindows</key><false/>

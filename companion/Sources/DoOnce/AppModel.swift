@@ -3,6 +3,7 @@ import DoOnceCore
 import Observation
 
 enum Page: String, CaseIterable, Identifiable {
+    case home = "Overview"
     case check = "Check a reply"
     case dictionary = "Dictionary"
     case activity = "Activity"
@@ -10,6 +11,7 @@ enum Page: String, CaseIterable, Identifiable {
     var id: Self { self }
     var symbol: String {
         switch self {
+        case .home: "house"
         case .check: "checkmark.bubble"
         case .dictionary: "book.closed"
         case .activity: "clock"
@@ -40,12 +42,45 @@ struct Event: Identifiable {
     let message: String
 }
 
+struct RecentAnswer: Identifiable {
+    let provider: Provider
+    let result: LiveResult
+    var id: UUID { result.id }
+    var title: String {
+        switch result.status {
+        case .repaired: "Corrected copy ready"
+        case .passed: "Checks passed"
+        case .blocked: "Needs a closer look"
+        case .unmatched: "No matching check"
+        }
+    }
+    var symbol: String {
+        switch result.status {
+        case .repaired: "checkmark.seal.fill"
+        case .passed: "checkmark.circle"
+        case .blocked: "exclamationmark.triangle"
+        case .unmatched: "circle.dashed"
+        }
+    }
+}
+
+/// Capability evidence for this process only, with no conversation identifiers,
+/// excerpts, app paths, or timestamps that survive quit.
+enum ObservationStep: String, Hashable, CaseIterable {
+    case composer = "Box found"
+    case inserted = "Inserted"
+    case confirmed = "Matched"
+    case completed = "Received"
+    case verified = "Checked"
+}
+
 @Observable @MainActor final class AppModel {
     let testing: Bool
     @ObservationIgnored let store: LocalStore?
     @ObservationIgnored var statusChanged: (() -> Void)?
     @ObservationIgnored var changedConsent: (() -> Void)?
-    var page: Page = .check
+    @ObservationIgnored var dictionaryChanged: (() -> Void)?
+    var page: Page = .home
     private(set) var library = Library()
     private(set) var undoLibrary: Library?
     private(set) var events = [Event]()
@@ -70,20 +105,50 @@ struct Event: Identifiable {
     var memoryOnly: Bool { testing || sample != nil || store == nil }
     var paused = false
     var assistLearn = false
+    var learnSent = false
     var assistPrepare = false
+    var checkApps = Set<Provider>()
+    var automaticFollowUp = false
+    var showCards = true
+    var previewCorrections = false
+    var startQuietly = false
+    var walkthrough = false
+    var diagnostic = false
     var apps = Set<Provider>()
-    var assistance = "Off"
+    var assistance = "Off" {
+        didSet { if oldValue != assistance { statusChanged?() } }
+    }
     var trusted = false
+    private(set) var recent: RecentAnswer?
+    private(set) var learnedCount = 0
+    private(set) var preparedCount = 0
+    private(set) var checkedCount = 0
+    private(set) var repairedCount = 0
+    private(set) var blockedCount = 0
+    private(set) var evidence = [Provider: Set<ObservationStep>]()
+    private var reportedUnavailable = Set<Provider>()
+    var canRetry = false
+    private(set) var retryStatus = ""
+    @ObservationIgnored var cardChanged: (() -> Void)?
+    @ObservationIgnored var retryRequested: ((UUID) -> Bool)?
+    @ObservationIgnored private var expiry: Task<Void, Never>?
     @ObservationIgnored var inspectBox: (() -> Void)?
     var inspecting = false
     var inspection = ""
     var liveAllowed: Bool {
-        !testing && !loadFailed && !paused && example == nil && !apps.isEmpty && (assistLearn || assistPrepare)
+        !testing && !loadFailed && !paused && !walkthrough && !diagnostic && example == nil
+            && apps.contains { policy(for: $0).enabled }
+    }
+    func policy(for provider: Provider) -> AssistancePolicy {
+        guard apps.contains(provider) else { return AssistancePolicy() }
+        return AssistancePolicy(
+            learnDrafts: assistLearn, learnSent: learnSent && !assistLearn, prepare: assistPrepare,
+            check: checkApps.contains(provider))
     }
     // Resets any outstanding editing and undo state in the native controls.
     var editorID = UUID()
     var displayedCorrections: [Choice] { Language.corrections(draft.prompt) }
-    var canUse: Bool { !paused && (!loadFailed || example != nil) }
+    var canUse: Bool { !paused && !walkthrough && !diagnostic && (!loadFailed || example != nil) }
     var ready: Bool { !checking && canUse && review.result.allowed }
     var prepared: String { review.intent.prepared }
 
@@ -94,10 +159,19 @@ struct Event: Identifiable {
             let prefs = UserDefaults.standard
             paused = prefs.bool(forKey: "isPaused")
             quickEnabled = prefs.bool(forKey: "quickKey")
+            startQuietly = prefs.bool(forKey: "startQuietly")
             #if !OFFLINE_ONLY
-                apps = Set((prefs.stringArray(forKey: "selectedApps") ?? []).compactMap(Provider.init(rawValue:)))
+                apps = Set(
+                    (prefs.stringArray(forKey: "selectedApps") ?? []).compactMap(Provider.init(rawValue:)))
                 assistLearn = prefs.bool(forKey: "learnInComposer")
                 assistPrepare = prefs.bool(forKey: "prepareInComposer")
+                learnSent = prefs.bool(forKey: "learnConfirmed")
+                checkApps = Set(
+                    (prefs.stringArray(forKey: "checkApps") ?? []).compactMap(Provider.init(rawValue:))
+                ).intersection(apps)
+                automaticFollowUp = prefs.bool(forKey: "prepareOneFollowUp")
+                showCards = !prefs.bool(forKey: "hideCards")
+                previewCorrections = prefs.bool(forKey: "previewCorrections")
             #endif
         }
         reload()
@@ -110,9 +184,17 @@ struct Event: Identifiable {
     }
     func clearEvents() {
         events = []
+        evidence = [:]
+        reportedUnavailable = []
+        learnedCount = 0
+        preparedCount = 0
+        checkedCount = 0
+        repairedCount = 0
+        blockedCount = 0
         status = ""
     }
     func reload() {
+        dismissAnswer()
         do {
             if let store { library = try store.load() }
             loadFailed = false
@@ -132,6 +214,157 @@ struct Event: Identifiable {
         shortcutChanged?()
     }
 
+    func quietLaunch(_ enabled: Bool) {
+        startQuietly = enabled
+        if !testing { UserDefaults.standard.set(enabled, forKey: "startQuietly") }
+    }
+
+    func off() {
+        apps.removeAll()
+        checkApps.removeAll()
+        assistLearn = false
+        learnSent = false
+        assistPrepare = false
+        automaticFollowUp = false
+        previewCorrections = false
+        consentChanged()
+    }
+
+    func notePrepared(_ provider: Provider) {
+        witnessed(.inserted, in: provider)
+        preparedCount += 1
+        record("\(provider.rawValue) · Added visible instructions. You control Send.", "pencil")
+    }
+
+    func witnessed(_ step: ObservationStep, in provider: Provider) {
+        if evidence[provider]?.contains(step) != true {
+            evidence[provider, default: []].insert(step)
+        }
+    }
+
+    func reportUnsupported(_ provider: Provider) {
+        guard reportedUnavailable.insert(provider).inserted else { return }
+        record(
+            "\(provider.rawValue) · Couldn’t confirm a message list. Select the reply and use Services.",
+            "circle.dashed")
+    }
+
+    func learn(_ choices: [Choice], from provider: Provider, sent: Bool) {
+        let permissions = policy(for: provider)
+        guard canUse, example == nil, sent ? permissions.learnSent : permissions.learnDrafts else { return }
+        let prior = library
+        if sent { witnessed(.confirmed, in: provider) }
+        set(choices, origin: .instruction, from: provider)
+        if library != prior {
+            learnedCount += 1
+            record(
+                "\(provider.rawValue) · Saved from a " + (sent ? "confirmed message." : "paused draft."),
+                "book.closed")
+        }
+    }
+
+    func dismissAnswer() {
+        expiry?.cancel()
+        expiry = nil
+        recent = nil
+        canRetry = false
+        retryStatus = ""
+        cardChanged?()
+        statusChanged?()
+    }
+
+    func present(_ result: LiveResult, from provider: Provider) {
+        dismissAnswer()
+        guard canUse, example == nil, policy(for: provider).check,
+            result.request.revision == library.revision, result.status != .unmatched
+        else { return }
+        let answer = RecentAnswer(provider: provider, result: result)
+        recent = answer
+        canRetry = result.followUp != nil
+        if result.review.result.allowed {
+            checkedCount += 1
+            witnessed(.verified, in: provider)
+        }
+        if result.status == .repaired { repairedCount += 1 }
+        if result.status == .blocked { blockedCount += 1 }
+        let path =
+            result.request.retry
+            ? "Follow-up" : (result.request.prepared ? "Prepared" : "Checked after sending")
+        let checks = result.review.result.checks
+        record(
+            "\(provider.rawValue) · \(path) · \(answer.title)"
+                + (checks.isEmpty ? "" : " · " + checks.joined(separator: " · ")),
+            answer.symbol)
+        statusChanged?()
+        expiry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(LiveResult.lifetime))
+            guard !Task.isCancelled, self?.recent?.id == answer.id else { return }
+            self?.dismissAnswer()
+        }
+        cardChanged?()
+    }
+
+    private func currentAnswer(_ id: UUID) -> RecentAnswer? {
+        guard canUse, example == nil, let recent, recent.id == id, policy(for: recent.provider).check,
+            recent.result.request.revision == library.revision,
+            ProcessInfo.processInfo.systemUptime - recent.result.finished < LiveResult.lifetime
+        else { return nil }
+        return recent
+    }
+
+    @discardableResult
+    func copyRecent(_ id: UUID, writer: (String) -> Bool) -> Bool {
+        guard let answer = currentAnswer(id) else { return false }
+        do {
+            let text = try answer.result.checkedCopy(
+                using: library, store: store, now: ProcessInfo.processInfo.systemUptime)
+            guard writer(text) else {
+                problem = "Couldn’t copy. Try again."
+                return false
+            }
+            record("Copied the checked \(answer.provider.rawValue) reply.", "doc.on.doc")
+            return true
+        } catch {
+            problem = "The checked copy is no longer available. Review the reply again."
+            return false
+        }
+    }
+
+    /// The user explicitly brings the temporary result into the editor.
+    @discardableResult
+    func reviewRecent(_ id: UUID) -> Bool {
+        guard let answer = currentAnswer(id) else { return false }
+        guard draft == Draft() || quickReplaceable else {
+            page = .check
+            problem = "Finish or clear your open text first. The new reply is still in Overview."
+            return false
+        }
+        let next = answer.result.draft
+        dismissAnswer()
+        page = .check
+        editorID = UUID()
+        draft = next
+        computeNow()
+        return true
+    }
+
+    @discardableResult
+    func prepareRetry(_ id: UUID) -> Bool {
+        guard let answer = currentAnswer(id), canRetry, answer.result.followUp != nil else { return false }
+        canRetry = false
+        if retryRequested?(id) == true {
+            retryStatus = "Follow-up ready. Review it in your chat."
+            record(
+                "Prepared one follow-up in \(answer.provider.rawValue). Review it before sending.", "pencil")
+            return true
+        }
+        retryStatus = "Check your message box before sending."
+        record(
+            "Couldn’t verify the original chat and an empty box. Check the draft manually.",
+            "exclamationmark.circle")
+        return false
+    }
+
     func clearDraft() {
         pending?.cancel()
         draft = Draft()
@@ -140,10 +373,28 @@ struct Event: Identifiable {
         if !loadFailed { problem = "" }
     }
     func clearWindow() {
+        if walkthrough { setWalkthrough(false) }
+        if diagnostic { setDiagnostic(false) }
         if inspecting { changedConsent?() }
         clearDraft()
+        dismissAnswer()
         endExample()
         undoLibrary = nil
+    }
+    func setWalkthrough(_ value: Bool) {
+        guard walkthrough != value else { return }
+        walkthrough = value
+        if value { dismissAnswer() }
+        changedConsent?()
+        shortcutChanged?()
+        statusChanged?()
+    }
+    func setDiagnostic(_ value: Bool) {
+        guard diagnostic != value else { return }
+        diagnostic = value
+        if value { dismissAnswer() }
+        changedConsent?()
+        statusChanged?()
     }
     func togglePause() {
         paused.toggle()
@@ -151,16 +402,26 @@ struct Event: Identifiable {
         if paused { clearWindow() }
         consentChanged()
         record(
-            paused ? "Paused. Cleared open text." : "Resumed on this Mac.", paused ? "pause.circle" : "play.circle"
+            paused ? "Paused. Cleared open text." : "Resumed on this Mac.",
+            paused ? "pause.circle" : "play.circle"
         )
     }
     func consentChanged() {
+        dismissAnswer()
+        checkApps.formIntersection(apps)
+        if checkApps.isEmpty { automaticFollowUp = false }
+        if checkApps.isEmpty || !showCards { previewCorrections = false }
         #if !OFFLINE_ONLY
             if !testing {
                 let prefs = UserDefaults.standard
                 prefs.set(apps.map(\.rawValue).sorted(), forKey: "selectedApps")
                 prefs.set(assistLearn, forKey: "learnInComposer")
                 prefs.set(assistPrepare, forKey: "prepareInComposer")
+                prefs.set(learnSent, forKey: "learnConfirmed")
+                prefs.set(checkApps.map(\.rawValue).sorted(), forKey: "checkApps")
+                prefs.set(automaticFollowUp, forKey: "prepareOneFollowUp")
+                prefs.set(!showCards, forKey: "hideCards")
+                prefs.set(previewCorrections, forKey: "previewCorrections")
             }
         #endif
         shortcutChanged?()
@@ -199,6 +460,7 @@ struct Event: Identifiable {
 
     func beginExample(_ which: Example) {
         guard !paused else { return }
+        dismissAnswer()
         page = .check
         var data = Library()
         var input = Draft()
@@ -206,7 +468,8 @@ struct Event: Identifiable {
         case .marks:
             data.set(.scoreFirst)
             input.prompt = "Mark this."
-            input.reply = "Q1 4/5\nQ2 2.5/4\nQ3 6/8\nQ4 3/3\nFeedback: Review Q2 and Q3.\nTotal: 17.5/20 (87.5%)"
+            input.reply =
+                "Q1 4/5\nQ2 2.5/4\nQ3 6/8\nQ4 3/3\nFeedback: Review Q2 and Q3.\nTotal: 17.5/20 (87.5%)"
         case .definition:
             data.set(.visits)
             input.prompt = "Calculate conversion for 73 sign-ups, 431 unique visitors and 629 total visits."
@@ -250,6 +513,8 @@ struct Event: Identifiable {
             let old = library
             if old != next {
                 library = try store?.save(next, replacing: old) ?? next
+                dismissAnswer()
+                dictionaryChanged?()
                 undoLibrary = undo ? old : nil
                 refresh()
             }
@@ -274,7 +539,8 @@ struct Event: Identifiable {
     }
     func addTerm(_ original: String, _ replacement: String) -> Bool {
         guard let term = Term(original, replacement) else {
-            problem = "Use two different terms of 2–40 characters, each with up to three words and no numbers."
+            problem =
+                "Use two different terms of 2–40 characters, each with up to three words and no numbers."
             return false
         }
         var next = library
@@ -320,6 +586,10 @@ struct Event: Identifiable {
     /// The app gets just the selection the user sent. No output or rule is
     /// returned via Services, including when there is no recognisable edit.
     func receiveEdit(_ value: String) -> Bool {
+        if acceptsSelection(value), draft == Draft(), let answer = recent, answer.result.review.result.allowed
+        {
+            guard reviewRecent(answer.id) else { return false }
+        }
         guard acceptsSelection(value), !draft.reply.isEmpty, !checking else { return false }
         page = .check
         let snapshot = review.result
@@ -327,7 +597,8 @@ struct Event: Identifiable {
         draft.startEditing(snapshot)
         // Select All in a document commonly includes a trailing newline. The
         // score renderer has no outer blank lines. Keep every internal row.
-        draft.edit = marking
+        draft.edit =
+            marking
             ? value.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .newlines)
             : value
         computeNow()
@@ -355,6 +626,8 @@ struct Event: Identifiable {
                 if example == nil {
                     undoLibrary = prior
                     library = action.library
+                    dismissAnswer()
+                    dictionaryChanged?()
                 } else {
                     sample = action.library
                 }

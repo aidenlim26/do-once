@@ -10,6 +10,7 @@
     /// current character count and cursor location match the exact test phrase.
     @MainActor @Observable final class UnsentTest {
         static let phrase = "Mark this."
+        var service: Provider = .chatGPT
         var authorised = AXIsProcessTrusted()
         var running = false
         var completed = false
@@ -42,7 +43,7 @@
             state.reset()
             running = true
             completed = false
-            say("Armed for three minutes. Focus a new, empty ChatGPT message box.")
+            say("Armed for three minutes. Focus a new, empty \(service.rawValue) message box.")
             loop = Task { [weak self] in
                 for _ in 0..<600 {
                     try? await Task.sleep(for: .milliseconds(300))
@@ -70,13 +71,15 @@
                 return
             }
             guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier,
-                Provider.chatGPT.identifiers.contains(id)
+                service.identifiers.contains(id)
             else {
                 state.reset()
+                seen = nil
+                host = nil
                 return
             }
             if host != app {
-                guard ProviderMonitor.signatureMatches(app, .chatGPT) else {
+                guard ProviderMonitor.signatureMatches(app, service) else {
                     stop("App identity mismatch. No access.")
                     return
                 }
@@ -85,9 +88,9 @@
             }
             let target = AXUIElementCreateApplication(app.processIdentifier)
             guard AXUIElementSetMessagingTimeout(target, 0.12) == .success,
-                let box = ProviderMonitor.focus(target, pid: app.processIdentifier, service: .chatGPT)
+                let box = ProviderMonitor.focus(target, pid: app.processIdentifier, service: service)
             else {
-                say("No recognised ChatGPT message box. No text read.")
+                say("No recognised \(service.rawValue) message box. No text read.")
                 state.reset()
                 return
             }
@@ -119,10 +122,11 @@
             say("Test phrase confirmed. Waiting for the normal pause.")
             guard
                 let action = state.sample(
-                    phrase, time: ProcessInfo.processInfo.systemUptime, library: fixed, learn: false, prepare: true
+                    phrase, time: ProcessInfo.processInfo.systemUptime, library: fixed, learn: false,
+                    prepare: true, quick: true
                 ),
                 case .prepare(let ready) = action,
-                let current = ProviderMonitor.focus(target, pid: app.processIdentifier, service: .chatGPT),
+                let current = ProviderMonitor.focus(target, pid: app.processIdentifier, service: service),
                 CFEqual(current, box),
                 NSWorkspace.shared.frontmostApplication == app, !attempted
             else { return }
@@ -141,8 +145,11 @@
         var body: some View {
             VStack(alignment: .leading, spacing: 16) {
                 SectionHead(
-                    title: "One unsent ChatGPT test",
+                    title: "Test a draft without sending",
                     subtitle: "No saved preferences, clipboard access or conversation history.")
+                Picker("Test app", selection: $test.service) {
+                    ForEach(Provider.allCases) { app in Text(app.rawValue).tag(app) }
+                }.pickerStyle(.segmented).disabled(test.running || test.completed)
                 VStack(alignment: .leading, spacing: 9) {
                     Label(
                         test.authorised ? "Accessibility is on" : "Allow DoOnce in Accessibility",
@@ -160,14 +167,14 @@
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(14).panel()
                 Text(
-                    "Start the test, then open a new regular chat in ChatGPT. Click the empty message box, wait a second, type the line below and leave the cursor at the end. Do not press Return."
+                    "Start the test, then open a new regular chat in \(test.service.rawValue). Click the empty message box, wait a second, type the line below and leave the cursor at the end. Do not press Return."
                 )
                 .fixedSize(horizontal: false, vertical: true)
                 Text(UnsentTest.phrase).font(.system(.title2, design: .monospaced)).fontWeight(.medium)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading).panel(
                         fill: Palette.accent.opacity(0.09))
                 Text(
-                    "DoOnce will try to append a total-last instruction once. Review and discard the draft. ChatGPT can process unsent text."
+                    "DoOnce will try to append a total-last instruction once. Review and discard the draft. AI apps can process unsent text."
                 ).font(.callout).foregroundStyle(.secondary)
                 Divider()
                 Text(test.status).fontWeight(.medium).foregroundStyle(Palette.accent).fixedSize(
@@ -186,11 +193,23 @@
                             !test.authorised)
                     }
                 }.controlSize(.large)
-            }.padding(24).frame(width: 550, height: 518).tint(Palette.accent)
+            }.padding(24).frame(width: 550, height: 562).tint(Palette.accent)
+                .onReceive(
+                    NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)
+                        .merge(
+                            with: NSWorkspace.shared.notificationCenter.publisher(
+                                for: NSWorkspace.screensDidSleepNotification),
+                            NSWorkspace.shared.notificationCenter.publisher(
+                                for: NSWorkspace.sessionDidResignActiveNotification))
+                ) { _ in
+                    if test.running { test.stop("Mac session interrupted. Test stopped.") }
+                }
                 .onDisappear {
                     if test.running { test.stop("Stopped. No further access.") }
                 }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) {
+                .onReceive(
+                    NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+                ) {
                     _ in test.refresh()
                 }
         }

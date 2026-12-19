@@ -32,7 +32,8 @@ struct DictionaryView: View {
                 }
             }
             if model.example != nil {
-                Text("This is your real dictionary. Exit the demo to make changes.").foregroundStyle(.secondary)
+                Text("This is your real dictionary. Exit the demo to make changes.").foregroundStyle(
+                    .secondary)
             }
             VStack(alignment: .leading, spacing: 13) {
                 Picker("Add", selection: $tab) {
@@ -108,7 +109,8 @@ struct DictionaryView: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Forget all", role: .destructive) { model.forgetAll() }
             } message: {
-                Text("Removes the rules and word pairs in this app and clears open text. You can’t undo this.")
+                Text(
+                    "Removes the rules and word pairs in this app and clears open text. You can’t undo this.")
             }
     }
     private func source(_ entry: Entry) -> String {
@@ -163,11 +165,40 @@ struct ActivityView: View {
                 SectionHead(
                     title: "Activity",
                     subtitle: "Last 24 actions in this session. No drafts or replies are recorded here.")
-                Button("Clear activity") { model.clearEvents() }.disabled(model.events.isEmpty)
+                Button("Clear activity") { model.clearEvents() }.disabled(
+                    model.events.isEmpty && model.evidence.isEmpty)
             }
+            #if !OFFLINE_ONLY
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("What DoOnce observed this session").font(.headline)
+                    Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 9) {
+                        GridRow {
+                            Text("App").frame(maxWidth: .infinity, alignment: .leading)
+                            ForEach(ObservationStep.allCases, id: \.self) { step in Text(step.rawValue) }
+                        }.font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        ForEach(Provider.allCases) { provider in
+                            GridRow {
+                                Text(provider.rawValue)
+                                ForEach(ObservationStep.allCases, id: \.self) { step in
+                                    let seen = model.evidence[provider]?.contains(step) == true
+                                    Image(systemName: seen ? "checkmark.circle.fill" : "minus")
+                                        .foregroundStyle(seen ? Palette.accent : .secondary)
+                                        .gridColumnAlignment(.center)
+                                        .accessibilityLabel(
+                                            step.rawValue + (seen ? " observed" : " unobserved"))
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        "Inserted means the draft was read back. Matched means a new user message matched the draft. Received requires a completed answer. Checked means a local copy passed. A dash means no evidence yet."
+                    )
+                    .fixedSize(horizontal: false, vertical: true).font(.callout).foregroundStyle(.secondary)
+                }.padding(15).panel()
+            #endif
             if model.events.isEmpty {
                 ContentUnavailableView(
-                    "No actions yet", systemImage: "clock",
+                    "No activity yet", systemImage: "clock",
                     description: Text("Saved rules, prepared drafts and checked copies appear here."))
             } else {
                 ScrollView {

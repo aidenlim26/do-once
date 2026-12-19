@@ -13,16 +13,14 @@ struct CheckView: View {
     private var corrections: [Choice] { model.displayedCorrections }
 
     private func write(_ text: String) -> Bool {
-        if !model.testing { return LocalCopy.put(text) }
-        let board = NSPasteboard.withUniqueName()
-        defer { board.releaseGlobally() }
-        return LocalCopy.put(text, on: board) && board.string(forType: .string) == text
+        LocalCopy.write(for: model)(text)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                SectionHead(title: "Check a reply", subtitle: "Apply your preferences to a reply from any AI app.")
+                SectionHead(
+                    title: "Check a reply", subtitle: "Apply your preferences to a reply from any AI app.")
                 if model.example == nil {
                     Menu {
                         ForEach(Example.allCases) { sample in
@@ -116,7 +114,9 @@ struct CheckView: View {
             )
             .lineLimit(1...3).textFieldStyle(.plain).autocorrectionDisabled().disabled(editing)
             .onSubmit {
-                if !corrections.isEmpty && model.example == nil { model.set(corrections, origin: .instruction) }
+                if !corrections.isEmpty && model.example == nil {
+                    model.set(corrections, origin: .instruction)
+                }
             }
             if !corrections.isEmpty && model.example == nil {
                 HStack {
@@ -138,7 +138,8 @@ struct CheckView: View {
                 }.controlSize(.small)
             } else if !model.checking && model.prepared != model.draft.prompt {
                 HStack {
-                    Text("Matched " + model.review.intent.choices.map(\.label).joined(separator: ", ")).lineLimit(1)
+                    Text("Matched " + model.review.intent.choices.map(\.label).joined(separator: ", "))
+                        .lineLimit(1)
                         .foregroundStyle(.secondary).font(.callout)
                     Spacer()
                     Button("Preview prompt") { preview = true }.controlSize(.small)
@@ -158,7 +159,8 @@ struct CheckView: View {
                     } label: {
                         Image(systemName: "xmark.circle")
                     }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear original reply")
+                    .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(
+                        "Clear original reply")
                 }
             }.frame(height: 20).padding(13)
             Divider()
@@ -175,8 +177,11 @@ struct CheckView: View {
     private var outputBox: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Label(editing ? "Your edit" : "DoOnce result", systemImage: editing ? "pencil" : "checkmark.bubble")
-                    .font(.headline).foregroundStyle(Palette.accent)
+                Label(
+                    editing ? "Your edit" : "DoOnce result",
+                    systemImage: editing ? "pencil" : "checkmark.bubble"
+                )
+                .font(.headline).foregroundStyle(Palette.accent)
                 Spacer()
                 if !model.draft.reply.isEmpty {
                     Button(editing ? "Cancel edit" : "Edit result") {
@@ -187,8 +192,10 @@ struct CheckView: View {
             Divider()
             if !editing && (model.checking || model.draft.reply.isEmpty) {
                 VStack(spacing: 10) {
-                    Image(systemName: model.checking ? "hourglass" : "checkmark.bubble").font(.system(size: 27))
-                        .foregroundStyle(Palette.accent)
+                    Image(systemName: model.checking ? "hourglass" : "checkmark.bubble").font(
+                        .system(size: 27)
+                    )
+                    .foregroundStyle(Palette.accent)
                     Text(model.checking ? "Checking…" : "Your result will appear here.").fontWeight(.medium)
                     if !model.checking {
                         Text("Edit it to teach a preference.").font(.callout).foregroundStyle(.secondary)
@@ -229,11 +236,13 @@ struct CheckView: View {
                 Text(result.checks.joined(separator: " · ")).lineLimit(2).foregroundStyle(.secondary)
                     .help(result.checks.joined(separator: ", "))
             } else if model.draft.reply.isEmpty {
-                Label("Text stays in memory. Only saved preferences persist.", systemImage: "lock").foregroundStyle(
-                    .secondary)
+                Label("Text stays in memory. Only saved preferences persist.", systemImage: "lock")
+                    .foregroundStyle(
+                        .secondary)
             } else {
                 Label(
-                    "No matching rule. Edit the result or add one to your dictionary.", systemImage: "info.circle"
+                    "No matching rule. Edit the result or add one to your dictionary.",
+                    systemImage: "info.circle"
                 )
                 .foregroundStyle(.secondary)
             }
@@ -246,7 +255,8 @@ struct CheckView: View {
                 Button("Undo learning") { model.undo() }.buttonStyle(.link)
             } else {
                 Text(
-                    model.draft.reply.isEmpty ? "Plain text up to 32 KB" : "Checks cover matched preferences only."
+                    model.draft.reply.isEmpty
+                        ? "Plain text up to 32 KB" : "Checks cover matched preferences only."
                 )
                 .font(.caption).foregroundStyle(.secondary)
             }

@@ -7,7 +7,19 @@ import SwiftUI
         let app = NSApplication.shared
         let delegate = Delegate()
         app.delegate = delegate
-        app.setActivationPolicy(.regular)
+        let arguments = Set(CommandLine.arguments)
+        if !arguments.isDisjoint(with: ["--self-test", "--diagnose"]) && !arguments.contains("--chatgpt-test")
+        {
+            // Command-line checks must never activate the application or steal
+            // focus while another application is being tested.
+            app.setActivationPolicy(.prohibited)
+        } else if arguments.isDisjoint(with: ["--demo-window", "--chatgpt-test"])
+            && UserDefaults.standard.bool(forKey: "startQuietly")
+        {
+            app.setActivationPolicy(.accessory)
+        } else {
+            app.setActivationPolicy(.regular)
+        }
         withExtendedLifetime(delegate) { app.run() }
     }
 }
@@ -26,6 +38,7 @@ import SwiftUI
     private var localKey: NSMenuItem?
     private var pauseItem: NSMenuItem?
     private var testWindow = false
+    private let card = AnswerPanel()
     private lazy var shortcut = QuickShortcut { [weak self] in self?.quick() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -34,7 +47,7 @@ import SwiftUI
                 let test = UnsentTest()
                 probe = test
                 let win = NSWindow(
-                    contentRect: NSRect(x: 0, y: 0, width: 550, height: 518),
+                    contentRect: NSRect(x: 0, y: 0, width: 550, height: 562),
                     styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
                 win.title = "DoOnce · One unsent test"
                 win.isRestorable = false
@@ -74,11 +87,18 @@ import SwiftUI
         testWindow = CommandLine.arguments.contains("--demo-window")
         model = AppModel(store: testWindow ? nil : .standard, testing: testWindow)
         model.statusChanged = { [weak self] in self?.setStatus() }
+        model.cardChanged = { [weak self] in
+            guard let self else { return }
+            self.card.display(self.model) { [weak self] in self?.show() }
+        }
         #if !OFFLINE_ONLY
             if !testWindow {
                 monitor = ProviderMonitor(model: model)
                 model.changedConsent = { [weak self] in self?.monitor?.update() }
                 model.inspectBox = { [weak self] in self?.monitor?.inspect() }
+                model.dictionaryChanged = { [weak self] in self?.monitor?.resetTurn() }
+                model.retryRequested = { [weak self] in self?.monitor?.prepareRetry($0) ?? false }
+                monitor?.leftProvider = { [weak self] in self?.card.hide() }
                 monitor?.update()
             }
         #endif
@@ -86,7 +106,11 @@ import SwiftUI
         configureShortcut()
         buildMenus()
         if !testWindow || CommandLine.arguments.contains("--test-services") { NSApp.servicesProvider = self }
-        show()
+        if model.startQuietly && !testWindow && !model.loadFailed {
+            NSApp.setActivationPolicy(.accessory)
+        } else {
+            show()
+        }
     }
 
     private func fputsSafe(_ message: String) {
@@ -122,6 +146,10 @@ import SwiftUI
         #endif
         shortcut.stop()
         model?.clearWindow()
+        card.hide()
+        #if !OFFLINE_ONLY
+            monitor?.stop()
+        #endif
         if let item { NSStatusBar.system.removeStatusItem(item) }
     }
 
@@ -130,7 +158,8 @@ import SwiftUI
         if window == nil {
             let win = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 995, height: 690),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
+            )
             win.title = title + (testWindow ? " · Test session" : "")
             win.titlebarAppearsTransparent = true
             win.isReleasedWhenClosed = false
@@ -174,17 +203,44 @@ import SwiftUI
         show()
     }
     @objc private func toggle() { model.togglePause() }
+    @objc private func undoPreference() { model.undo() }
+    @objc private func overview() {
+        model.page = .home
+        show()
+    }
+    @objc private func reviewAnswer(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? UUID else { return }
+        model.reviewRecent(id)
+        show()
+    }
+    @objc private func copyAnswer(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? UUID else { return }
+        if model.copyRecent(id, writer: LocalCopy.write(for: model)) {
+            card.hide()
+        } else {
+            model.page = .home
+            show()
+        }
+    }
     @objc private func checker() {
         model.page = .check
         show()
     }
 
     private func setStatus() {
-        let icon =
-            model.paused
-            ? "pause.circle" : (model.liveAllowed && model.trusted ? "checkmark.bubble.fill" : "checkmark.bubble")
+        let icon: String
+        if model.paused {
+            icon = "pause.circle"
+        } else if model.recent?.result.status == .blocked {
+            icon = "exclamationmark.bubble.fill"
+        } else if model.recent?.result.status == .repaired {
+            icon = "checkmark.seal.fill"
+        } else {
+            icon = model.liveAllowed && model.trusted ? "checkmark.bubble.fill" : "checkmark.bubble"
+        }
         item?.button?.image = NSImage(systemSymbolName: icon, accessibilityDescription: title)
-        item?.button?.toolTip = model.paused ? title + " · Paused" : title
+        item?.button?.toolTip =
+            title + " · " + (model.paused ? "Paused" : (model.recent?.title ?? model.assistance))
         pauseItem?.title = model.paused ? "Resume" : "Pause & clear open text"
     }
 
@@ -213,6 +269,7 @@ import SwiftUI
         add(app, "Hide " + title, #selector(NSApplication.hide(_:)), "h")
         add(app, "Quit " + title, #selector(NSApplication.terminate(_:)), "q")
         let file = submenu("File")
+        add(file, "Overview", #selector(overview), "0", target: self)
         add(file, "Check a reply", #selector(checker), "1", target: self)
         localKey = file.addItem(
             withTitle: "Check & copy clipboard text", action: #selector(quick),
@@ -243,11 +300,29 @@ import SwiftUI
         let summary = model.paused ? "Paused" : (model.liveAllowed ? model.assistance : "On this Mac")
         menu.addItem(withTitle: title + " · " + summary, action: nil, keyEquivalent: "")
         menu.addItem(.separator())
+        if let answer = model.recent, model.canUse {
+            if answer.result.review.result.allowed {
+                let copy = menu.addItem(
+                    withTitle: "Copy checked reply", action: #selector(copyAnswer(_:)), keyEquivalent: "")
+                copy.target = self
+                copy.representedObject = answer.id
+            }
+            let action = menu.addItem(
+                withTitle: "Review " + answer.provider.rawValue + " reply…",
+                action: #selector(reviewAnswer(_:)), keyEquivalent: "")
+            action.target = self
+            action.representedObject = answer.id
+            menu.addItem(.separator())
+        }
+        add(menu, "Overview…", #selector(overview), target: self)
         if !testWindow && model.canUse && model.example == nil {
             add(menu, "Check & copy clipboard text", #selector(quick), target: self)
         }
         add(menu, "Check a reply…", #selector(checker), target: self)
         add(menu, "Dictionary…", #selector(dictionary), target: self)
+        if model.undoLibrary != nil && model.canUse && model.example == nil {
+            add(menu, "Undo last dictionary change", #selector(undoPreference), target: self)
+        }
         add(menu, "Apps & privacy…", #selector(privacy), target: self)
         pauseItem = menu.addItem(withTitle: "Pause", action: #selector(toggle), keyEquivalent: "")
         pauseItem?.target = self
@@ -276,7 +351,8 @@ import SwiftUI
             }
         case "edit":
             guard model.receiveEdit(value) else {
-                error.pointee = "Open the original reply in DoOnce first. Finish any previous edit." as NSString
+                error.pointee =
+                    "Open the original reply in DoOnce first. Finish any previous edit." as NSString
                 return
             }
         case "reply", nil, "":

@@ -28,7 +28,8 @@ public struct Intent: Sendable, Equatable {
         let claim = text.matches(
             #"\b(?:claimed |reported |my |the )?total(?: score)? (?:says|is|was|claims|shows)|claimed (?:mark|total)"#
         )
-        let suppliedQuestions = text.matches(#"\bq(?:uestion)?\s*\d+\s*(?:earned|scored|received|[:=|.])?\s*\d"#)
+        let suppliedQuestions = text.matches(
+            #"\bq(?:uestion)?\s*\d+\s*(?:earned|scored|received|[:=|.])?\s*\d"#)
         let singleScore =
             family == .marking && !context.matches(#"\bq(?:uestion)?\s*\d|award breakdown"#)
             && text.matches(#"(?:\d+\s*(?:marks? )?out of \d+|\b(?:my|the) score\b)"#)
@@ -42,7 +43,9 @@ public struct Intent: Sendable, Equatable {
             if topic == .breakdown && (!suppliedQuestions || claim) { continue }
             if topic == .claim && !claim { continue }
             if topic == .root && !text.matches(#"square root|√|sqrt"#) { continue }
-            if topic == .algebra && !text.matches(#"\b(?:solve|algebra|equation)\b|[a-z] ?[+\-].*="#) { continue }
+            if topic == .algebra && !text.matches(#"\b(?:solve|algebra|equation)\b|[a-z] ?[+\-].*="#) {
+                continue
+            }
             if topic == .example && !text.matches(#"\b(?:explain|example|explanation)\b"#) { continue }
             if topic == .spreadsheets && !text.matches(#"\.(?:xlsx|xls|numbers|csv|ods)\b|spreadsheet"#) {
                 continue
@@ -53,7 +56,9 @@ public struct Intent: Sendable, Equatable {
             {
                 continue
             }
-            if topic == .reportPrecision && !context.matches(#"%|\b(?:percentages?|rates?|conversion|out of)\b"#) {
+            if topic == .reportPrecision
+                && !context.matches(#"%|\b(?:percentages?|rates?|conversion|out of)\b"#)
+            {
                 continue
             }
             if topic == .date && !context.matches(#"\b(?:date[ds]?|\d{4})\b"#) { continue }
@@ -120,7 +125,8 @@ public struct Intent: Sendable, Equatable {
         skips = unavailable || unsupportedPrecision || prompt.utf8.count > Engine.maxBytes
         self.overrides = overrides
         self.choices = skips ? [] : preferred.sorted { $0.rawValue < $1.rawValue }
-        self.terms = skips || family == .delivery || family == .mathematics ? [] : library.terms.filter(\.enabled)
+        self.terms =
+            skips || family == .delivery || family == .mathematics ? [] : library.terms.filter(\.enabled)
     }
 
     private static let explicit: [(Topic, String)] = [
@@ -198,13 +204,72 @@ public struct Intent: Sendable, Equatable {
 
     // Only offer automatic preparation on a clear, short request. Keep imported material out.
     public var canPrepareAutomatically: Bool {
-        let text = Language.normalize(source)
-        return source.utf8.count <= 600 && !source.contains(where: \.isNewline)
-            && text.matches(
-                #"^(?:please |can you |could you )?(?:mark |grade |score |write |draft |compose |summari[sz]e |prepare |calculate |create |rewrite |revise |edit |check |give me )"#
+        canTrackAutomatically && prepared != source
+    }
+
+    /// A topic mention is enough for a manually reviewed suggestion. Automatic
+    /// processing additionally needs evidence of the intended output.
+    var canTrackAutomatically: Bool {
+        guard !skips, Self.isPlainRequest(source) else { return false }
+        let words = Language.normalize(source).replacingPattern(
+            #"^(?:(?:please|can you|could you|would you) ){0,2}"#, "")
+        if words.matches(#"^(?:mark|grade|score) "#) {
+            guard family == .marking else { return false }
+            if words.matches(
+                #"^(?:mark|grade|score) (?:this|these|it|the following)(?:[.?!]|,? (?:please|for me|out of \d+|using (?:this|my|the) (?:rubric|mark scheme)|and (?:explain|give|provide|show|tell me|check))\b|$)"#
+            ) {
+                return true
+            }
+            return words.matches(
+                #"^(?:mark|score|grade) (?:this |these |my |the |our )?(?:(?:attached|following|practice|mock|exam|test|maths?|written|short) ){0,3}(?:work|essays?|assignments?|tests?|exams?|papers?|assessments?|answers?|quizzes|quiz|questions?|solutions?|homework|submissions?|responses?|breakdown|marks?)\b"#
             )
-            && !text.matches(#"\b(?:code|python|javascript|shell script|sql|json|computer program|terminal)\b"#)
-            && !text.matches(#"[`<>@]|://|(?:password|token|secret|api key)"#)
-            && prepared != source
+                && !words.matches(#"\b(?:as (?:un)?read|on (?:the|my) calendar|as (?:done|complete))\b"#)
+        }
+        switch family {
+        case .marking:
+            return words.matches(
+                #"\b(?:my marks|the marks|my score|exam score|my results|claimed total|award breakdown|question marks|grading|marked work|my grade)\b|\bq\d+\s*[:|.]?\s*\d"#
+            )
+                && words.matches(
+                    #"^(?:my teacher's summary says|check|calculate|review|work out|what is|give me|summari[sz]e)\b"#
+                )
+        case .report:
+            if conversion {
+                return words.matches(
+                    #"\b(?:campaign|sign[- ]?ups?|visitors?|visits?|leads?|subscribers?|purchases?)\b"#)
+                    && words.matches(
+                        #"^(?:check|calculate|work out|give me|what is|write|create|summari[sz]e|prepare|draft|review)\b"#
+                    )
+            }
+            return words.matches(#"\b(?:report|campaign results|campaign summary)\b"#)
+        case .meeting:
+            return words.matches(
+                #"\b(?:meeting notes|meeting minutes|minutes (?:from|of|for)|action items|notes (?:of|for|from) (?:the |our |my )?meeting)\b|^(?:summari[sz]e|review) (?:our |this |the |my )?meeting\b"#
+            )
+        case .email:
+            return words.matches(
+                #"^(?:write|draft|compose|prepare|rewrite|revise|edit|review|check|create|give me)\b"#)
+                && !words.matches(#"\b(?:poem|story|article|essay|guide|tutorial) about\b"#)
+        case .filename:
+            return words.matches(#"^(?:suggest|format|give me|create|prepare|write|check|draft|revise)\b"#)
+        default: return true
+        }
+    }
+
+    static func isPlainRequest(_ source: String) -> Bool {
+        guard !source.isEmpty, source.utf8.count <= 600, source.trimmed == source,
+            !source.contains(where: \.isNewline), !source.contains("\u{FFFC}"),
+            !source.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+        else { return false }
+        let text = Language.normalize(source)
+        return text.matches(
+            #"^(?:(?:please|can you|could you|would you) ){0,2}(?:mark |grade |score |write |draft |compose |summari[sz]e |prepare |calculate |create |rewrite |revise |edit |check |give me |explain |solve |format |suggest |work out |review |what is |my teacher's summary says )"#
+        )
+            && !text.matches(
+                #"\b(?:code|python|javascript|shell script|sql|json|computer program|terminal|password|passcode|token|secret|api key|credentials?|sign in|login|private key)\b"#
+            )
+            && !text.matches(
+                #"[\x60<>@]|://|preferences for this reply|\b(?:a|an|the|of|and|for|with|without|but|or|to|this is|my|please|from|in|about|by)$|(?:\.{2,}|…|[,:;/\-\(\[])$"#
+            )
     }
 }
