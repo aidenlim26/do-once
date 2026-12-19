@@ -2,11 +2,13 @@
 
 Tested on 19 December 2026 on Apple Silicon, macOS 27.0.1, Swift 6.3.3. The most important outstanding measurement is the fraction of eligible conversations that activate end to end in real, signed-in installations. **There is no measured live success rate yet.**
 
+The Chrome test revealed a follow-up editor called “Work with ChatGPT”, a “Latest response” navigation heading, a suggested answer in an empty editor and a singular “Mark” column. The patched adapter handles these in isolated browser tests. These changes address the conversation layout after sending. The missed insertion on the welcome page remains unexplained.
+
 ## What we observed in providers
 
 | Surface | Observed | Still unverified |
 |---|---|---|
-| ChatGPT web | An ordinary blank chat exposed a labelled rich editor and a Send form. Typing and clearing an unsent draft worked. Separately, a temporary chat answered one fictional marks question with the expected two-column table and 12/20. | An enabled extension tracking an ordinary live turn, insertion, learning, transfer and verification. |
+| ChatGPT web | A signed-in Chrome test used identical fictional marks with no local rule, total last and total first. Neither configured draft gained an instruction. One send produced 15.5/20 twice and no receipt. Calling the installed helper separately produced both instructions and both corrected versions. The profile's extension loading and foreground state could not be confirmed. | Live insertion, confirmation, learning, transfer and verification after the compatibility changes. |
 | Gemini web | A blank chat exposed the Gemini rich editor and Send message control. A fictional draft was cleared unsent. The temporary chat toggle changed while the URL stayed the same. | Sent-message and completion controls, end-to-end extension use and cross-provider transfer. |
 | Claude web | The browser offered sign-in. No credentials were entered. | The live editor, replies and extension. |
 | ChatGPT for Mac | Installed and a running signed application identity matched. Computer control did not allow the native chat test. | The actual composer, transcript, insertion and reply path. |

@@ -185,7 +185,7 @@ try {
   }
   // Exercise a welcome-page remount before a new chat ID exists. Existing
   // turns must never be read, even when their labels are also headings.
-  for (const scenario of ["ordinary", "delayed ID", "earlier copy", "hidden content", "stop", "impostor", "nested heading"]) {
+  for (const scenario of ["ordinary", "delayed ID", "earlier copy", "hidden content", "stop", "impostor", "nested heading", "unknown heading", "modified draft"]) {
     const f = fixture("ChatGPT");
     f.feed.setAttribute("aria-label", "Conversation");
     if (scenario !== "delayed ID") {
@@ -207,6 +207,8 @@ try {
     if (scenario === "impostor") fresh.querySelectorAll("h4")[1].className = "";
     if (scenario === "hidden content") answer.querySelector("[aria-hidden]").textContent = "conflicting text";
     if (scenario === "nested heading") answer.insertAdjacentHTML("beforeend",headings.user);
+    if (scenario === "unknown heading") fresh.insertAdjacentHTML("afterend", '<h4 class="sr-only">Unknown speaker</h4>');
+    if (scenario === "modified draft") f.editor.innerHTML = '<p class="placeholder">My next draft<span class="ProseMirror-widget" contenteditable="false">Suggestion</span><img class="ProseMirror-separator"><br class="ProseMirror-trailingBreak"></p>';
     if (scenario === "stop") document.body.querySelector("main").insertAdjacentHTML("beforeend",'<button aria-label="Stop">Stop</button>');
     if (scenario === "delayed ID") {
       const main = document.querySelector("main");
@@ -223,7 +225,16 @@ try {
       expect(!f.operations.includes("check"), "Unsafe heading check " + scenario);
     }
   }
-  log.push("PASS · ChatGPT heading layout · previous messages, delayed ID, table and 5 exclusions");
+  log.push("PASS · ChatGPT heading layout · previous messages, delayed ID, table and 7 exclusions");
+  {
+    const f = fixture("ChatGPT");
+    f.editor.setAttribute("aria-label","Work with ChatGPT");
+    expect(f.page.composer() === f.editor, "Live follow-up composer rejected");
+    f.editor.innerHTML = '<p class="placeholder"><span class="ProseMirror-widget" contenteditable="false">Suggestion</span><img class="ProseMirror-separator"><br class="ProseMirror-trailingBreak"></p>';
+    expect(f.page.raw(f.editor) === "", "Suggestion mistaken for a real draft");
+    f.editor.querySelector("p").append("Typed");
+    expect(f.page.raw(f.editor) === null, "Mixed draft should be excluded");
+  }
   for (const provider of Object.keys(config)) {
     const privacy = fixture(provider);
     const indicator = provider === "Claude" ? "Exit incognito chat" : "Turn off temporary chat";

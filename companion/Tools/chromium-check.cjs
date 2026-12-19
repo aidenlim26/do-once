@@ -74,10 +74,14 @@ function fixture(spec, modern) {
       if (${modern ? "true" : "false"}) {
         const layout=${JSON.stringify(samples.headings)};
         const chat=document.createElement("main");
-        chat.innerHTML='<section aria-label="Conversation"><div>'+layout.user+layout.assistant+layout.toolbar+'</div></section>'+fixture.shell;
+        chat.innerHTML='<section aria-label="Conversation"><div>'+layout.user+layout.assistant+layout.toolbar+
+          '</div><div><h4 class="sr-only">Latest response</h4><div>'+fixture.shell+'</div></div></section>';
+        const nextEditor=chat.querySelector('[contenteditable]');
+        nextEditor.setAttribute('aria-label','Work with ChatGPT');
+        nextEditor.innerHTML='<p class="placeholder"><span class="ProseMirror-widget" contenteditable="false">Try another question</span><img class="ProseMirror-separator"><br class="ProseMirror-trailingBreak"></p>';
         const [mine,reply]=chat.querySelectorAll('.target');
         mine.textContent=text;
-        reply.innerHTML=layout.table;
+        reply.innerHTML=layout.table.replace('<th>Marks</th>', '<th>Mark</th>');
         document.querySelector("main").replaceWith(chat);
         chat.querySelector("[contenteditable]").focus();
         setTimeout(()=>history.pushState({}, "", fixture.next),1650);
@@ -146,9 +150,9 @@ async function run() {
     const open=async name=>{
       await page.goto(samples.config[name].initial);
       await page.bringToFront();
-      await page.locator("[contenteditable]").focus();
+      await page.locator("[contenteditable=true]").focus();
       await page.waitForFunction(()=>document.hasFocus());
-      return page.locator("[contenteditable]");
+      return page.locator("[contenteditable=true]");
     };
     let editor=await open("ChatGPT");
     if (demo) {
@@ -281,7 +285,9 @@ async function run() {
     assert.ok((await visible()).includes("Total: 12/20"));
     assert.equal(await page.locator("table tr").count(),4);
     assert.equal(await page.locator("section .target p").innerText(),"Total: 12/20");
-    console.log("PASS · ChatGPT heading layout, delayed chat ID and marks table");
+    await editor.fill(samples.task);
+    await eventually(async()=> (await editor.innerText()).includes("first line"),"follow-up insertion");
+    console.log("PASS · ChatGPT heading layout, delayed ID, Mark table, placeholder and follow-up");
     assert.deepEqual(errors,[]);
     assert.ok(context.serviceWorkers().some(worker=>worker.url()==="chrome-extension://"+id+"/worker.js"));
     console.log("PASS · "+served+" local fixture documents · "+net+" other requests refused · no provider connections");

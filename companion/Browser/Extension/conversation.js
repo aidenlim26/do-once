@@ -4,7 +4,7 @@ const DoOncePage = (document, provider) => {
   const specs = {
     ChatGPT: {
       editor: 'form .ProseMirror[role="textbox"], form #prompt-textarea.ProseMirror',
-      labels: ["ask chatgpt", "ask anything", "message chatgpt"],
+      labels: ["ask chatgpt", "ask anything", "message chatgpt", "work with chatgpt"],
       user: '[data-message-author-role="user"]',
       assistant: '[data-message-author-role="assistant"]',
       userText: ".whitespace-pre-wrap, [data-testid=user-message]",
@@ -75,8 +75,21 @@ const DoOncePage = (document, provider) => {
     const editors = Array.from(root.querySelectorAll(spec.editor)).filter(eligible);
     return editors.length === 1 ? editors[0] : null;
   }
+  // A completed reply can populate an otherwise empty editor with a Tab
+  // suggestion. Never read the suggestion or mistake it for a new message.
+  function suggestionOnly(node) {
+    if (provider !== "ChatGPT" || node.childNodes.length !== 1) return false;
+    const p = node.firstElementChild;
+    if (!p?.matches("p.placeholder") || p.childNodes.length !== 3 || p.children.length !== 3) return false;
+    const [hint, separator, end] = p.children;
+    return hint.matches('span.ProseMirror-widget[contenteditable="false"]') &&
+      !hint.querySelector('input,textarea,button,a,[contenteditable=true]') &&
+      separator.matches("img.ProseMirror-separator") && end.matches("br.ProseMirror-trailingBreak");
+  }
   function raw(node) {
-    if (!eligible(node) || node.querySelector('img,input,textarea,video,pre,code,a,[contenteditable=false]')) return null;
+    if (!eligible(node)) return null;
+    if (suggestionOnly(node)) return "";
+    if (node.querySelector('img,input,textarea,video,pre,code,a,[contenteditable=false]')) return null;
     const value = node.innerText.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ");
     if (!value.trim()) return "";
     return value.replace(/\n+$/, "");
@@ -117,6 +130,11 @@ const DoOncePage = (document, provider) => {
       if (node.closest(excluded)) continue;
       const labelled = provider === "ChatGPT" && node.matches(heading);
       if (labelled && node.closest(explicit)) continue; // explicit metadata takes precedence
+      // ChatGPT places a navigation heading above the follow-up form.
+      // Only ignore that exact non-speaker when it owns the composer.
+      if (labelled && !node.childElementCount && node.textContent === "Latest response" &&
+          node.parentElement.firstElementChild === node && node.parentElement.childElementCount === 2 &&
+          node.nextElementSibling?.querySelector(spec.editor) && !node.nextElementSibling.querySelector(row)) continue;
       if (fromHeadings !== undefined && fromHeadings !== labelled) return null;
       fromHeadings = labelled;
       let user;
@@ -191,7 +209,7 @@ const DoOncePage = (document, provider) => {
       if (data.some(text => text.length > 64 || /[|\n\r]/.test(text)) ||
           Array.from(row.cells).some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1)) return null;
       if (result.length === 0) {
-        if (!/^question\|marks(?:\|percentage)?$/i.test(data.join("|"))) return null;
+        if (!/^question\|marks?(?:\|percentage)?$/i.test(data.join("|"))) return null;
         width = data.length;
       } else if (data.length !== width) return null;
       result.push("| " + data.join(" | ") + " |");
