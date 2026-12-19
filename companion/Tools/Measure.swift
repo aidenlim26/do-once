@@ -10,7 +10,7 @@ struct Row: Decodable {
     let teach: String
     let reverse: String
     let probe: String
-    let negative_probe: String
+    let negativeProbe: String
 }
 
 struct Case {
@@ -44,12 +44,16 @@ struct Case {
         ],
         "math.example": [
             Case(
-                .workedExample, "I = P × r × t", "I = P × r × t\nExample: 200 × 0.05 × 3 = 30 in simple interest."),
-            Case(.generalRule, "I = P × r × t\nExample: 200 × 0.05 × 3 = 30 in simple interest.", "I = P × r × t"),
+                .workedExample, "I = P × r × t",
+                "I = P × r × t\nExample: 200 × 0.05 × 3 = 30 in simple interest."),
+            Case(
+                .generalRule, "I = P × r × t\nExample: 200 × 0.05 × 3 = 30 in simple interest.",
+                "I = P × r × t"),
         ],
         "math.form": [Case(.exactRoot, "7.07", "5√2"), Case(.decimalRoot, "5√2", "7.07")],
         "math.method": [
-            Case(.rearrange, "x = 4", "2x = 14 − 4 = 10\nx = 5"), Case(.solutionOnly, "2x = 10\nx = 5", "x = 5"),
+            Case(.rearrange, "x = 4", "2x = 14 − 4 = 10\nx = 5"),
+            Case(.solutionOnly, "2x = 10\nx = 5", "x = 5"),
         ],
         "pack.folder": [
             Case(.byType, "Intro.pdf\nSummary.pptx", "PDF/Intro.pdf\nPPTX/Summary.pptx"),
@@ -98,7 +102,8 @@ struct Case {
         ],
         "report.definition": [Case(.visitors, "24%", "21.0%"), Case(.visits, "21.0%", "16.8%")],
         "report.currency": [
-            Case(.hkd, "Budget HK$400.", "Budget HKD 400."), Case(.hkDollar, "Budget HKD 400.", "Budget HK$400."),
+            Case(.hkd, "Budget HK$400.", "Budget HKD 400."),
+            Case(.hkDollar, "Budget HKD 400.", "Budget HK$400."),
         ],
         "file.date": [
             Case(.isoDate, "4 December 2026 Report.pdf", "2026-12-04 Report.pdf"),
@@ -110,9 +115,78 @@ struct Case {
         ],
     ]
 
+    // Exercise real matching before the checker has seen any answer. Each
+    // example gets a normal send, a send before the preparation delay, and
+    // an unrelated turn. These are fixtures, never provider success rates.
+    static func activation(_ rows: [Row]) -> Bool {
+        var taught = 0
+        var ordinary = 0
+        var inserted = 0
+        var completed = 0
+        var quick = 0
+        var unwanted = 0
+        var misses = [String: Int]()
+        let providers = Provider.allCases
+        for (i, row) in rows.enumerated() {
+            guard let fixtures = cases[row.family] else { continue }
+            var book = Library()
+            for (j, fixture) in fixtures.enumerated() {
+                let teach = SampleChat(providers[(i + j) % 3], library: book)
+                teach.type(j == 0 ? row.teach : row.reverse)
+                teach.tick(0)
+                teach.submitSample()
+                if teach.tick(0.05) == .learned([fixture.choice], sent: true) { taught += 1 }
+                book = teach.library
+                let destination = providers[(i + j + 1) % 3]
+                let negative = SampleChat(destination, library: book)
+                negative.type(row.negativeProbe)
+                negative.tick(0)
+                negative.tick(2)
+                if negative.session.waitingForClear || negative.insertions != 0 || negative.library != book {
+                    unwanted += 1
+                }
+                for fast in [false, true] {
+                    let chat = SampleChat(destination, library: book)
+                    chat.type(row.probe)
+                    let active = chat.tick(0) == .tracking
+                    if !fast {
+                        if active { ordinary += 1 } else { misses[row.family, default: 0] += 1 }
+                        chat.tick(1.9)
+                        if chat.insertions == 1 && chat.composer.contains(fixture.choice.instruction) {
+                            inserted += 1
+                        }
+                    }
+                    let start = fast ? 0.05 : 2.0
+                    chat.submitSample()
+                    chat.showSample(fixture.reply, streaming: true)
+                    chat.tick(start)
+                    chat.showSample(fixture.reply, streaming: false)
+                    chat.tick(start + 0.3)
+                    chat.tick(start + 1.6)
+                    if let result = chat.result, result.review.result.allowed,
+                        result.review.result.text == fixture.expected
+                    {
+                        if fast && chat.insertions == 0 { quick += 1 } else if !fast { completed += 1 }
+                    }
+                }
+            }
+        }
+        let n = rows.count * 2
+        print(
+            "Automatic fixture turns per condition: \(n). Taught \(taught), matched \(ordinary), inserted \(inserted), checked \(completed), checked after 50 ms send \(quick), unrelated activations \(unwanted)."
+        )
+        if !misses.isEmpty {
+            print(
+                "Missed families: "
+                    + misses.keys.sorted().map { "\($0) \(misses[$0]!)" }.joined(separator: ", "))
+        }
+        return [taught, ordinary, inserted, completed, quick].allSatisfy { $0 == n } && unwanted == 0
+    }
     static func main() throws {
         let data = try FileHandle.standardInput.readToEnd() ?? Data()
-        let rows = try JSONDecoder().decode([Row].self, from: data)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let rows = try decoder.decode([Row].self, from: data)
         var passed = 0
         var falseActivations = 0
         var checked = 0
@@ -133,7 +207,7 @@ struct Case {
                     continue
                 }
                 lib.set(fixture.choice, origin: .instruction)
-                let unrelated = Intent(library: lib, prompt: row.negative_probe)
+                let unrelated = Intent(library: lib, prompt: row.negativeProbe)
                 if !unrelated.choices.isEmpty {
                     falseActivations += 1
                     ok = false
@@ -156,9 +230,15 @@ struct Case {
         print(
             "\(passed)/\(rows.count) rows verified across \(cases.count) covered families, \(checked) checked outputs, \(falseActivations) incorrect matches on unrelated tasks."
         )
-        if !unsupported.isEmpty { print("Outside this check: " + unsupported.sorted().joined(separator: ", ")) }
+        if !unsupported.isEmpty {
+            print("Outside this check: " + unsupported.sorted().joined(separator: ", "))
+        }
         for error in failures.prefix(12) { print(error) }
-        if passed != rows.filter({ cases[$0.family] != nil }).count || rows.count != 100 || falseActivations != 0 {
+        let activated = activation(rows)
+        let precision = ActivationCases.run()
+        if passed != rows.filter({ cases[$0.family] != nil }).count || rows.count != 100
+            || falseActivations != 0 || !activated || !precision
+        {
             exit(EXIT_FAILURE)
         }
     }

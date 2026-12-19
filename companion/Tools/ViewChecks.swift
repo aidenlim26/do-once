@@ -15,7 +15,7 @@ import SwiftUI
         }
         if CommandLine.arguments.contains("--native") {
             do {
-                try NativeConversation.run()
+                try await NativeConversation.run()
                 return
             } catch {
                 print("FAIL · " + error.localizedDescription)
@@ -53,6 +53,10 @@ import SwiftUI
             window.contentView = nil
         }
         let small = NSSize(width: 890, height: 640)
+        let setup = AutomaticSetup(model: model, firstRun: true, apply: { _, _, _ in }, dismiss: {})
+        try await render("setup", setup, size: NSHostingView(rootView: setup).fittingSize)
+        let receipt = LearnedReceipt(provider: .chatGPT, label: Choice.scoreLast.label, undo: {})
+        try await render("learned", receipt, size: NSHostingView(rootView: receipt).fittingSize, dark: true)
         try await render("overview", MainView(model: model), size: small)
         model.page = .settings
         model.apps = [.chatGPT, .gemini]

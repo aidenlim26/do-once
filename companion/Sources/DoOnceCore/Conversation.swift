@@ -16,6 +16,16 @@ public struct Message<Node: Equatable>: Equatable {
 public struct Transcript<Node: Equatable>: Equatable {
     public let container: Node
     public let messages: [Message<Node>]
+    // A newly opened chat can have an explicit empty state before its
+    // transcript exists. Only MessageReader can attest to that state.
+    private(set) var window: Node?
+    var isOpening: Bool { window == container && messages.isEmpty }
+
+    func located(in root: Node) -> Self {
+        var copy = self
+        copy.window = root
+        return copy
+    }
     public init?(container: Node, messages: [Message<Node>]) {
         guard messages.count <= 12 else { return nil }
         for (index, item) in messages.enumerated() {
@@ -68,7 +78,7 @@ public enum TurnProgress: Equatable, Sendable {
 /// value on focus loss, opt-out, another draft or cancellation.
 public struct Conversation<Node: Equatable> {
     public let request: TurnRequest
-    public let baseline: Transcript<Node>
+    public private(set) var baseline: Transcript<Node>
     private let started: Double
     private var last: Double
     private var sent: Node?
@@ -103,6 +113,19 @@ public struct Conversation<Node: Equatable> {
         else { return end(.stopped(.timeout)) }
         let gap = now - last
         last = now
+        if baseline.isOpening {
+            guard feed.window == baseline.window, feed.messages.count <= 2 else {
+                return end(.stopped(.changed))
+            }
+            if feed.isOpening { return .awaitingUser }
+            guard feed.container != baseline.container,
+                let empty = Transcript<Node>(container: feed.container, messages: [])
+            else {
+                return end(.stopped(.changed))
+            }
+            // Bind exactly once. Further list changes end the check.
+            baseline = empty.located(in: baseline.container)
+        }
         guard let new = feed.additions(since: baseline), new.count <= 2 else {
             return end(.stopped(.changed))
         }
@@ -119,8 +142,7 @@ public struct Conversation<Node: Equatable> {
             return .awaitingUser
         case .unsupported: return end(.stopped(.unavailable))
         case .complete(let echo):
-            guard echo.utf16.count <= Assist.maximumPreparedLength + 32,
-                Self.normal(echo) == Self.normal(request.echo)
+            guard request.matchesEcho(echo)
             else { return end(.stopped(.unmatched)) }
         }
         sent = first.node
@@ -151,8 +173,4 @@ public struct Conversation<Node: Equatable> {
         }
     }
 
-    private static func normal(_ text: String) -> String {
-        text.replacingOccurrences(of: "\r\n", with: "\n")
-            .trimmingCharacters(in: .newlines)
-    }
 }

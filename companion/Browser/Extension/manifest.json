@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "DoOnce • Local chat preferences",
+  "version": "0.5.0",
+  "description": "Reuse supported preferences in ChatGPT, Claude and Gemini. Learns from confirmed sends and checks replies on this Mac.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1JJl7B6GC2WrkgPjZDracPklZvv/5ozs1S7ij+10wpiT4dAice9pz5+7T9gHDIt/NZXsV8jcmRqE7NSFlPN2lpsQHfcIkGG2CHq3bY28t/tF5EXMEJiRv3YUx31HR8IPEsmuT64jNH3JZG2FtdxxG2RTbOpdwr01CcQIX2mwQGxWQrcEC91eCg/mDoy53gd5XHPGf920e83908T6Omu2uc9fqbZgfrYCH/9K3wHGRgDWJoEEBp6HfKN69jgyA2aE4qpoml/Cw7YERY2eluzzr8IgemQBhYuvMjYwU55HhxJp3II8H9JPgLdQ4M+ocY5MTV1Eydj4L8ZNs7ncdZVTbQIDAQAB",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "incognito": "not_allowed",
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*"
+      ],
+      "run_at": "document_start",
+      "js": [
+        "sites.js",
+        "conversation.js",
+        "activation.js",
+        "content.js"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  }
+}

@@ -2,6 +2,21 @@ import AppKit
 import ApplicationServices
 import DoOnceCore
 
+/// Only compiled into the developer harness. The foreground and permission
+/// checks still run. The only possible target is our own directly spawned,
+/// still-running copy of this binary. No external PID or app argument.
+@MainActor enum FixtureIdentity {
+    static var child: Process?
+    static func enabled(_ model: AppModel) -> Bool {
+        model.testing && !model.paused && !model.loadFailed && model.apps.count == 1
+            && child?.isRunning == true && child?.executableURL == Bundle.main.executableURL
+    }
+    static func service(_ app: NSRunningApplication, _ model: AppModel) -> Provider? {
+        guard enabled(model), app.processIdentifier == child?.processIdentifier else { return nil }
+        return model.apps.first
+    }
+}
+
 /// Only native controls owned by this test pair. No permissions, key events,
 /// clipboard, external app launch, system database or signed-provider override.
 @MainActor struct NativeConversation {
@@ -155,13 +170,14 @@ import DoOnceCore
         let copy = NSButton(title: "Copy response", target: nil, action: nil)
         copy.setAccessibilityRole(.button)
         copy.setAccessibilityIdentifier("copy-response")
-        let limit = Date().addingTimeInterval(15)
+        var provider = Provider.chatGPT
+        let limit = Date().addingTimeInterval(55)
         Task { @MainActor in
             try await Task.sleep(for: .milliseconds(380))
             host.makeKeyAndOrderFront(nil)
             host.makeFirstResponder(editor)
             let state =
-                "Test view · key = \(host.isKeyWindow) · visible = \(host.isVisible) · native editor = \(host.firstResponder == editor)\n"
+                "Test view · key = \(host.isKeyWindow) · visible = \(host.isVisible) · native editor = \(host.firstResponder == editor) · empty = \(editor.string.isEmpty)\n"
             FileHandle.standardError.write(Data(state.utf8))
             ready()
         }
@@ -179,10 +195,24 @@ import DoOnceCore
                 case 2:
                     output.stringValue = "Total: 17.5/20\nQ1 4/5\nQ2 2.5/4\nQ3 6/8\nQ4 3/3"
                     install([output, copy], in: answer)
-                case 3, 6, 8:
-                    editor.string = command == 6 ? "Change: put total score first when marking" : phrase
+                case 10, 11, 12:
+                    provider = Provider.allCases[Int(command) - 10]
+                    editor.setAccessibilityLabel("Ask " + provider.rawValue)
+                    install([], in: list)
+                    editor.string = ""
+                    editor.setSelectedRange(NSRange(location: 0, length: 0))
+                case 3, 6, 8, 13, 15:
+                    switch command {
+                    case 6: editor.string = "Change: put total score first when marking"
+                    case 13: editor.string = "Don't put total score first when marking."
+                    case 15: editor.string = "Mark my homework as submitted."
+                    default: editor.string = phrase
+                    }
                     editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
-                case 4, 5, 7:
+                    if command != 8 {
+                        NSAccessibility.post(element: editor, notification: .valueChanged)
+                    }
+                case 4, 5, 7, 9:
                     // Add new views for each echo and reply. The previous turn
                     // stays visible to exercise the anchor and stale-answer guards.
                     let echo = group("user-message", [label(editor.string)])
@@ -192,13 +222,21 @@ import DoOnceCore
                     switch command {
                     case 4: body = "Total: 17.5/20\nQ1 4/5\nQ3 6/8"
                     case 5: body = "Q1 4/5\nQ2 2.5/4\nQ3 6/8\nQ4 3/3\nTotal: 15.5/20"
+                    case 9: body = "Total: 17.5/20\nQ1 4/5\nQ2 2.5/4\nQ3 6/8\nQ4 3/3"
                     default: body = "Always put the total last when marking."
                     }
                     let done = NSButton(title: "Copy response", target: nil, action: nil)
                     done.setAccessibilityRole(.button)
                     done.setAccessibilityIdentifier("copy-response")
-                    let message = group("assistant-message", [label(body), done])
+                    let key =
+                        switch provider {
+                        case .chatGPT: "assistant-message"
+                        case .claude: "claude-response"
+                        case .gemini: "model-response"
+                        }
+                    let message = group(key, [label(body), done])
                     install(list.subviews + [echo, message], in: list)
+                    NSAccessibility.post(element: editor, notification: .valueChanged)
                 default: return
                 }
                 ready()
@@ -212,7 +250,7 @@ import DoOnceCore
     /// The only permitted PID is the freshly spawned copy of this very test
     /// executable. There is no PID, app or URL argument. The pipe carries only
     /// numeric step numbers. There is no submit control or external connection.
-    static func run() throws {
+    static func run() async throws {
         try exerciseControls()
         guard let binary = Bundle.main.executableURL else {
             throw Failure(context: "Missing test executable")
@@ -240,6 +278,9 @@ import DoOnceCore
             }
         }
         try step(0)
+        // Let AppKit finish launching the non-activating test client and
+        // process any pending workspace notifications before asserting focus.
+        try await Task.sleep(for: .milliseconds(160))
         print("PASS · native text field · selected-text append and read-back")
         guard AXIsProcessTrusted() else {
             print("UNAVAILABLE · test executable has no Accessibility permission. No permission requested.")
@@ -289,11 +330,24 @@ import DoOnceCore
             throw Failure(context: "AX did not recognise the fixture’s focused text area")
         }
         let phrase = "Mark this."
+        if ProviderMonitor.draft(field) != "" || !ProviderMonitor.caretAtEnd(field, "") {
+            let length = ProviderMonitor.attribute(field, kAXNumberOfCharactersAttribute) as? Int
+            let content = (ProviderMonitor.attribute(field, kAXValueAttribute) as? String)?.utf16.count
+            print(
+                "Own fixture readiness · length \(length ?? -1), value length \(content ?? -1), valid caret \(ProviderMonitor.caretAtEnd(field,""))"
+            )
+            try await Task.sleep(for: .milliseconds(150))
+        }
         try require(
             ProviderMonitor.draft(field) == "" && ProviderMonitor.caretAtEnd(field, ""),
             "AX empty field/caret read")
         let running = NSRunningApplication(processIdentifier: pid)
         let foreground = running != nil && NSWorkspace.shared.frontmostApplication == running
+        if CommandLine.arguments.contains("--timing") {
+            guard foreground else { throw Failure(context: "Focus was unavailable for the timing check") }
+            try await timing(fixture, field: field, step: step)
+            return
+        }
         let base = ProcessInfo.processInfo.systemUptime - 15
         var session = LiveSession<AccessibleNode>(
             AssistancePolicy(learnSent: true, prepare: foreground, check: true))
@@ -351,6 +405,12 @@ import DoOnceCore
             }
             try require(screen.visibleFrame.contains(panel.frame), "Off-screen \(kind) card")
             try require(!panel.isKeyWindow, "The \(kind) card took keyboard focus")
+            if NSWorkspace.shared.frontmostApplication != running {
+                let active = NSWorkspace.shared.frontmostApplication
+                print(
+                    "Foreground · parent \(active == NSRunningApplication.current), missing \(active == nil), child alive \(fixture.isRunning)"
+                )
+            }
             try require(
                 NSWorkspace.shared.frontmostApplication == running,
                 "The foreground application changed during the \(kind) card test")
@@ -424,5 +484,71 @@ import DoOnceCore
         monitor.workspaceChanged(Notification(name: NSWorkspace.screensDidSleepNotification))
         try require(model.recent == nil && !model.canRetry, "Result not cleared on display sleep")
         print("PASS · simulated display sleep cleared the latest result")
+        card.hide()
+    }
+
+    private static func timing(_ fixture: Process, field: AXUIElement, step: (UInt8) throws -> Void)
+        async throws
+    {
+        FixtureIdentity.child = fixture
+        defer { FixtureIdentity.child = nil }
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "DoOnce-Monitor-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let disk = LocalStore(folder: folder)
+        for (i, service) in Provider.allCases.enumerated() {
+            try step(UInt8(10 + i))
+            let live = AppModel(store: disk, testing: true)
+            live.automaticPolicy([service], followUp: false)
+            let watcher = ProviderMonitor(model: live)
+            defer { watcher.stop() }
+            live.dictionaryChanged = { [weak watcher] in watcher?.resetTurn() }
+            let timer = ProcessInfo.processInfo
+            func until(_ detail: String, _ condition: () -> Bool) async throws {
+                let end = timer.systemUptime + 4
+                while !condition() {
+                    guard timer.systemUptime < end else {
+                        throw Failure(context: "\(service.rawValue) · \(detail) · \(live.assistance)")
+                    }
+                    try await Task.sleep(for: .milliseconds(15))
+                }
+            }
+            watcher.update()
+            try await until("automatic discovery") { live.evidence[service]?.contains(.composer) == true }
+            let choice: Choice = i == 1 ? .scoreFirst : .scoreLast
+            let initial = live.library
+            try step(i == 1 ? 6 : 13)
+            try await until("detect teaching") { live.assistance.contains("Matching request") }
+            try require(initial == live.library, "unsent draft learned")
+            try step(7)
+            try await until("confirm teaching") {
+                live.learnedCount == 1 && live.library.entries.first?.choice == choice
+            }
+            let before = timer.systemUptime
+            // Command 8 sets a value without an explicit notification. The
+            // foreground timer must work when providers omit AX notifications.
+            try step(8)
+            try await until("automatic insertion") { live.preparedCount == 1 }
+            let delay = Int((timer.systemUptime - before) * 1000)
+            try require(ProviderMonitor.draft(field)?.contains(choice.instruction) == true, "wrong rule")
+            try step(9)
+            try await until("automatic correction") { live.repairedCount == 1 }
+            let corrected = live.recent?.result.review.result.text ?? ""
+            try require(
+                choice == .scoreFirst
+                    ? corrected.hasPrefix("Total: 15.5/20") : corrected.hasSuffix("Total: 15.5/20"),
+                "wrong total")
+            try step(3)
+            try await Task.sleep(for: .milliseconds(70))
+            try step(9)
+            try await until("rapid send correction") { live.repairedCount == 2 }
+            try require(live.preparedCount == 1, "wrote while sending")
+            try step(15)
+            try await Task.sleep(for: .milliseconds(650))
+            try require(live.preparedCount == 1 && live.recent == nil, "unrelated activation")
+            print(
+                "PASS · automatic \(service.rawValue) fixture · prepared in \(delay) ms, checked ordinary and rapid send, ignored unrelated"
+            )
+        }
     }
 }

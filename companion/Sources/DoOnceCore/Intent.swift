@@ -2,6 +2,8 @@ import Foundation
 
 public struct Intent: Sendable, Equatable {
     public let family: Family
+    private let automaticFamily: Family?
+    private let hasSavedMatch: Bool
     public let choices: [Choice]
     public let terms: [Term]
     public let overrides: Set<Topic>
@@ -14,7 +16,9 @@ public struct Intent: Sendable, Equatable {
     public init(library: Library, prompt: String, family requested: Family = .auto, reply: String = "") {
         let text = Language.normalize(String(prompt.prefix(Engine.maxBytes)))
         let response = Language.normalize(String(reply.prefix(Engine.maxBytes)))
-        let family = requested == .auto ? Self.identify(text, reply: response) : requested
+        let action = AutomaticTask.family(prompt)
+        automaticFamily = action
+        let family = requested == .auto ? (action ?? Self.identify(text, reply: response)) : requested
         self.family = family
         source = prompt
         revision = library.revision
@@ -66,6 +70,8 @@ public struct Intent: Sendable, Equatable {
             if (topic == .conversion || topic == .precision) && !conversion { continue }
             preferred.append(entry.choice)
         }
+        var applicable = Set(preferred.map(\.topic))
+        if conversion && applicable.contains(.reportPrecision) { applicable.insert(.precision) }
         var overrides = Set<Topic>()
         // Current wording outranks defaults. Apply a clear temporary value without saving it.
         let directives = text.replacingPattern(
@@ -123,6 +129,9 @@ public struct Intent: Sendable, Equatable {
             && text.matches(
                 #"\b(?:whole percentage|(?:zero|three|four|five|six|[03-9]|[1-9][0-9]+) decimal places?)\b"#)
         skips = unavailable || unsupportedPrecision || prompt.utf8.count > Engine.maxBytes
+        hasSavedMatch =
+            preferred.contains { applicable.contains($0.topic) }
+            || (family != .delivery && family != .mathematics && library.terms.contains(where: \.enabled))
         self.overrides = overrides
         self.choices = skips ? [] : preferred.sorted { $0.rawValue < $1.rawValue }
         self.terms =
@@ -202,74 +211,22 @@ public struct Intent: Sendable, Equatable {
         return source + Self.marker + choices.map { "• " + $0.instruction }.joined(separator: "\n")
     }
 
+    /// Rich editors can treat inserted line breaks as submission, paragraphs
+    /// or list commands. Use one visible text insertion, from the same rules.
+    public var inlinePrepared: String {
+        guard canPrepareAutomatically else { return source }
+        return source + " [Preferences for this reply: "
+            + choices.map(\.instruction).joined(separator: " ") + "]"
+    }
+
     // Only offer automatic preparation on a clear, short request. Keep imported material out.
     public var canPrepareAutomatically: Bool {
         canTrackAutomatically && prepared != source
     }
 
-    /// A topic mention is enough for a manually reviewed suggestion. Automatic
-    /// processing additionally needs evidence of the intended output.
+    // A saved choice must actually apply. Don't insert a one-off directive
+    // just because it happens to look like something we could remember.
     var canTrackAutomatically: Bool {
-        guard !skips, Self.isPlainRequest(source) else { return false }
-        let words = Language.normalize(source).replacingPattern(
-            #"^(?:(?:please|can you|could you|would you) ){0,2}"#, "")
-        if words.matches(#"^(?:mark|grade|score) "#) {
-            guard family == .marking else { return false }
-            if words.matches(
-                #"^(?:mark|grade|score) (?:this|these|it|the following)(?:[.?!]|,? (?:please|for me|out of \d+|using (?:this|my|the) (?:rubric|mark scheme)|and (?:explain|give|provide|show|tell me|check))\b|$)"#
-            ) {
-                return true
-            }
-            return words.matches(
-                #"^(?:mark|score|grade) (?:this |these |my |the |our )?(?:(?:attached|following|practice|mock|exam|test|maths?|written|short) ){0,3}(?:work|essays?|assignments?|tests?|exams?|papers?|assessments?|answers?|quizzes|quiz|questions?|solutions?|homework|submissions?|responses?|breakdown|marks?)\b"#
-            )
-                && !words.matches(#"\b(?:as (?:un)?read|on (?:the|my) calendar|as (?:done|complete))\b"#)
-        }
-        switch family {
-        case .marking:
-            return words.matches(
-                #"\b(?:my marks|the marks|my score|exam score|my results|claimed total|award breakdown|question marks|grading|marked work|my grade)\b|\bq\d+\s*[:|.]?\s*\d"#
-            )
-                && words.matches(
-                    #"^(?:my teacher's summary says|check|calculate|review|work out|what is|give me|summari[sz]e)\b"#
-                )
-        case .report:
-            if conversion {
-                return words.matches(
-                    #"\b(?:campaign|sign[- ]?ups?|visitors?|visits?|leads?|subscribers?|purchases?)\b"#)
-                    && words.matches(
-                        #"^(?:check|calculate|work out|give me|what is|write|create|summari[sz]e|prepare|draft|review)\b"#
-                    )
-            }
-            return words.matches(#"\b(?:report|campaign results|campaign summary)\b"#)
-        case .meeting:
-            return words.matches(
-                #"\b(?:meeting notes|meeting minutes|minutes (?:from|of|for)|action items|notes (?:of|for|from) (?:the |our |my )?meeting)\b|^(?:summari[sz]e|review) (?:our |this |the |my )?meeting\b"#
-            )
-        case .email:
-            return words.matches(
-                #"^(?:write|draft|compose|prepare|rewrite|revise|edit|review|check|create|give me)\b"#)
-                && !words.matches(#"\b(?:poem|story|article|essay|guide|tutorial) about\b"#)
-        case .filename:
-            return words.matches(#"^(?:suggest|format|give me|create|prepare|write|check|draft|revise)\b"#)
-        default: return true
-        }
-    }
-
-    static func isPlainRequest(_ source: String) -> Bool {
-        guard !source.isEmpty, source.utf8.count <= 600, source.trimmed == source,
-            !source.contains(where: \.isNewline), !source.contains("\u{FFFC}"),
-            !source.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
-        else { return false }
-        let text = Language.normalize(source)
-        return text.matches(
-            #"^(?:(?:please|can you|could you|would you) ){0,2}(?:mark |grade |score |write |draft |compose |summari[sz]e |prepare |calculate |create |rewrite |revise |edit |check |give me |explain |solve |format |suggest |work out |review |what is |my teacher's summary says )"#
-        )
-            && !text.matches(
-                #"\b(?:code|python|javascript|shell script|sql|json|computer program|terminal|password|passcode|token|secret|api key|credentials?|sign in|login|private key)\b"#
-            )
-            && !text.matches(
-                #"[\x60<>@]|://|preferences for this reply|\b(?:a|an|the|of|and|for|with|without|but|or|to|this is|my|please|from|in|about|by)$|(?:\.{2,}|…|[,:;/\-\(\[])$"#
-            )
+        !skips && automaticFamily == family && hasSavedMatch
     }
 }

@@ -46,6 +46,10 @@ struct RecentAnswer: Identifiable {
     let provider: Provider
     let result: LiveResult
     var id: UUID { result.id }
+    var evidence: String {
+        if result.request.retry { return "Follow-up sent" }
+        return result.request.prepared ? "Instruction sent" : "Reply check only"
+    }
     var title: String {
         switch result.status {
         case .repaired: "Corrected copy ready"
@@ -130,6 +134,8 @@ enum ObservationStep: String, Hashable, CaseIterable {
     var canRetry = false
     private(set) var retryStatus = ""
     @ObservationIgnored var cardChanged: (() -> Void)?
+    @ObservationIgnored var caution: ((Provider, String) -> Void)?
+    @ObservationIgnored var confirmedChange: ((Provider, [Choice]) -> Void)?
     @ObservationIgnored var retryRequested: ((UUID) -> Bool)?
     @ObservationIgnored private var expiry: Task<Void, Never>?
     @ObservationIgnored var inspectBox: (() -> Void)?
@@ -144,6 +150,19 @@ enum ObservationStep: String, Hashable, CaseIterable {
         return AssistancePolicy(
             learnDrafts: assistLearn, learnSent: learnSent && !assistLearn, prepare: assistPrepare,
             check: checkApps.contains(provider))
+    }
+    // The new background product always requires a confirmed send. An
+    // existing installation's old draft/clipboard toggles aren't consent.
+    func automaticPolicy(_ selected: Set<Provider>, followUp: Bool) {
+        apps = selected
+        checkApps = selected
+        assistLearn = false
+        learnSent = !selected.isEmpty
+        assistPrepare = learnSent
+        automaticFollowUp = learnSent && followUp
+        showCards = true
+        previewCorrections = true
+        quickEnabled = false
     }
     // Resets any outstanding editing and undo state in the native controls.
     var editorID = UUID()
@@ -208,6 +227,25 @@ enum ObservationStep: String, Hashable, CaseIterable {
         changedConsent?()
     }
 
+    /// The browser bridge can change the same file between conversations.
+    /// Never merge versions or keep a correction from a different revision.
+    func syncProfile() -> Bool {
+        guard let store else { return testing }
+        do {
+            let saved = try store.load()
+            if saved == library || (saved.count == 0 && library.count == 0) { return true }
+            library = saved
+            undoLibrary = nil
+            dismissAnswer()
+            problem = ""
+            refresh()
+            return true
+        } catch {
+            problem = "Couldn’t refresh the local preferences."
+            return false
+        }
+    }
+
     func configureShortcut(_ enabled: Bool) {
         quickEnabled = enabled
         if !testing { UserDefaults.standard.set(enabled, forKey: "quickKey") }
@@ -244,8 +282,9 @@ enum ObservationStep: String, Hashable, CaseIterable {
 
     func reportUnsupported(_ provider: Provider) {
         guard reportedUnavailable.insert(provider).inserted else { return }
+        caution?(provider, "This chat didn’t expose a readable message. No check or save was confirmed.")
         record(
-            "\(provider.rawValue) · Couldn’t confirm a message list. Select the reply and use Services.",
+            "\(provider.rawValue) · Couldn’t confirm a message list. Checking is unavailable.",
             "circle.dashed")
     }
 
@@ -254,9 +293,12 @@ enum ObservationStep: String, Hashable, CaseIterable {
         guard canUse, example == nil, sent ? permissions.learnSent : permissions.learnDrafts else { return }
         let prior = library
         if sent { witnessed(.confirmed, in: provider) }
-        set(choices, origin: .instruction, from: provider)
+        var candidate = prior
+        let changed = candidate.learnConfirmed(choices)
+        guard !changed.isEmpty, save(candidate, message: "Saved on this Mac.") else { return }
         if library != prior {
             learnedCount += 1
+            if sent { confirmedChange?(provider, changed) }
             record(
                 "\(provider.rawValue) · Saved from a " + (sent ? "confirmed message." : "paused draft."),
                 "book.closed")

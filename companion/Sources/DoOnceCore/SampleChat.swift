@@ -42,21 +42,23 @@ public final class SampleChat: MessageTree {
         self.streaming = streaming
     }
 
-    @discardableResult public func tick(_ now: Double, newlyFocused: Bool = false) -> LiveEvent? {
+    @discardableResult public func tick(_ now: Double, newlyFocused: Bool = false, writable: Bool = true)
+        -> LiveEvent?
+    {
         let reader = MessageReader(self, for: provider)
         let update = session.sample(
             draft: composer, now: now, library: library, newlyFocused: newlyFocused,
             locate: { reader.locate(in: 1) },
             refresh: { reader.transcript(in: $0) }, read: { reader.read($0, in: $1) },
             append: { previous, value in
-                guard self.composer == previous else { return false }
+                guard writable, self.composer == previous else { return false }
                 self.composer = value
                 self.insertions += 1
                 return true
             })
         switch update {
         case .learned(let choices, _):
-            for choice in choices { library.set(choice, origin: .instruction) }
+            library.learnConfirmed(choices)
         case .result(let report): result = report
         default: break
         }

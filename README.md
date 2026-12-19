@@ -1,20 +1,24 @@
 # DoOnce
 
-DoOnce learns corrections on your Mac and applies them to future AI replies. Edit a score, sign-off or spelling in the local result. Choose whether to keep the change. On the next reply, DoOnce applies relevant preferences and rechecks the text before offering a checked copy.
+Tell your AI once how you like something done. Keep chatting. DoOnce remembers supported corrections on your Mac, adds a visible instruction to the next relevant request and checks the answer where the chat exposes enough information.
 
-## Start with the Mac companion · 0.4.0
+## Automatic chat preferences · 0.5.0
 
-**DoOnce** is the Mac menu bar companion. In **Overview → Try a sample chat**, test a wrong total, a quick send and a missing row without an account or permissions. For ordinary chat, choose individual apps in **Apps & privacy** and inspect the evidence in **Activity**. Confirmed corrections, visible instructions, automatic answer matching and one unsent follow-up are experimental in native ChatGPT, Claude and Gemini. Mac controls and synthetic conversations have been tested. A live conversation in those providers remains unverified.
+Use **ChatGPT, Claude or Gemini** in your normal conversations. After one-time setup you do not need to open a checker, name DoOnce or ask the model to call a tool.
 
-**DoOnce Offline** offers the strongest isolation. It runs in App Sandbox with no network client or server entitlement. Paste a reply from any provider or invoke the clipboard check from the menu bar. Both use local dictionaries. Neither needs MCP, an account, a backend or a Python installation.
+- **Google Chrome on Mac** uses an extension and a local helper. The Mac app can stay closed. The extension requests native messaging and runs only on the three provider sites.
+- **Native Mac apps** use a menu bar helper with opt-in Accessibility access. Select apps once and enable startup at login if you want it to run after a restart.
+- **One local dictionary** lets a correction in one chat carry over to another. There is no DoOnce cloud service, public database or account. Your provider can see its draft, including visible additions.
 
-[Install and run the demo](companion/README.md) · [Privacy and data locations](companion/PRIVACY.md) · [Tests and limits](companion/VERIFICATION.md)
+[Set up automatic chat](companion/README.md) · [Data and permissions](companion/PRIVACY.md) · [Measured results and limitations](companion/VERIFICATION.md)
 
-To teach a change you made in a different editor, first send the original text through **Services → Check reply with DoOnce**. Select your revised version in that editor, choose **Compare my edit with DoOnce** and review the suggested change before saving. No background clipboard access is needed. The [sample replies](companion/Resources/Try%20It) use fictional scores.
+### Try a correction
 
-Try **Conversion rate** in the demo. With the same 16.9% answer on the left, switch the local denominator between 629 visits and 431 unique visitors. The checked copy switches between 11.6% and 16.9%. No AI provider is involved.
+Send **When marking, put the total at the end.** Look for **Saved on this Mac**. Then type **Mark this. Q1 4/5, Q2 3/5.** in another enabled conversation. After a pause, a short instruction should appear. DoOnce never presses Send. On a readable answer, it can check the sum and position of the total. A corrected version appears beside the original answer.
 
-Only supported checks in a DoOnce handoff are enforceable. Provider responses and ordinary Copy or Send remain under the host’s control. The companion cannot guarantee automatic invocation, model compliance or factual accuracy for arbitrary text.
+**Instruction sent** means the new user message included the addition. **Reply check only** means DoOnce checked the answer without a confirmed insertion. A correct-looking answer alone does not prove activation. Without a receipt, assume no confirmed check.
+
+**Experimental support.** Automated tests cover disposable Mac controls and local web layouts with the actual extension. A live ChatGPT web response exposed a layout difference that is now covered by a regression fixture. Full automatic operation in live accounts remains unverified. Interface changes, fast sends, complex formatting and unsupported wording can prevent activation. DoOnce cannot force a model to comply, certify arbitrary facts or check source images.
 
 ## Earlier MCP connector · 0.2.0
 

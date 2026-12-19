@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; img-src 'self' file:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>DoOnce · Automatic preferences</title>
+<style>
+  :root { color-scheme:light dark; --paper:#fbfcfb; --ink:#132f31; --sub:#446163; --green:#076850; --line:#dae3df }
+  * { box-sizing:border-box }
+  body { margin:0; font:16px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; background:var(--paper); color:var(--ink) }
+  main { max-width:1050px; margin:auto; padding:32px clamp(18px,5vw,50px) 48px }
+  header { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 16px }
+  b { font-weight:750; font-size:19px; color:var(--green) }
+  small { color:var(--sub); font-size:14px }
+  h1 { font-size:clamp(26px,4vw,40px); font-weight:690; line-height:1.16; letter-spacing:-.03em; margin:26px 0 10px }
+  p { max-width:74ch; margin:8px 0 20px; color:var(--sub) }
+  video,img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:16px; background:#f0f5f3 }
+  details { border-bottom:1px solid var(--line) }
+  summary { cursor:pointer; font-weight:580; padding:14px 0 }
+  summary:focus-visible { outline:3px solid var(--green); outline-offset:4px }
+  img { margin-bottom:18px }
+  strong { color:var(--ink) }
+  footer { margin-top:20px }
+  @media (prefers-color-scheme:dark) { :root { --paper:#142426; --ink:#effaf6; --sub:#b4ccc8; --green:#76d4c2; --line:#3f5554 } }
+</style>
+</head>
+<body>
+<main>
+<header><b>DoOnce</b><small>Local recording · Simulated conversations</small></header>
+<h1>Teach it once. Keep chatting.</h1>
+<p>One marking preference moves between three chat layouts. The same fictional answer adds up to <strong>15.5/20</strong> each time. Watch how DoOnce handles a change of preference and an immediate send.</p>
+<video controls playsinline preload="metadata" width="1240" height="780" poster="automatic-draft.png"
+  aria-label="Silent recording of four local test chats. The same sequence is described below.">
+  <source src="DoOnce%20demo.webm" type="video/webm">
+</video>
+<p><small>Silent video. Expand any step to read the sequence and see a still image.</small></p>
+<details><summary>1 &nbsp; Save a preference in a normal conversation</summary>
+<p>The user sends “Don’t put total score first when marking.” DoOnce confirms the new message and shows <strong>Saved on this Mac</strong> with an Undo button.</p>
+<img src="automatic-0.png" alt="ChatGPT layout with a Total last receipt."></details>
+<details><summary>2 &nbsp; Type “Mark this.” in another chat</summary>
+<p>After a pause, the instruction appears in the draft. The user presses Send. The original answer shows 17.5/20. DoOnce adds the four scores locally, places <strong>15.5/20</strong> last and shows <strong>Instruction sent</strong>.</p>
+<img src="automatic-draft.png" alt="A visible instruction asks for the total once on the final line.">
+<img src="automatic-1.png" alt="Claude layout with a corrected total below all four questions."></details>
+<details><summary>3 &nbsp; Change your mind</summary>
+<p>The user asks to put the total first. Once the sent message matches, the new choice replaces the old one.</p>
+<img src="automatic-2.png" alt="Gemini layout with a Total first receipt."></details>
+<details><summary>4 &nbsp; Send immediately</summary>
+<p>The question went out unchanged. <strong>Reply check only</strong> tells you that DoOnce checked the incoming answer. The corrected version begins with 15.5/20. The chat still contains the original.</p>
+<img src="automatic-3.png" alt="ChatGPT layout with 15.5/20 at the top of the corrected version."></details>
+<footer><small>This recording uses the extension, a test copy of the local helper and fictional pages. It tests the interaction without contacting an AI service. Live compatibility varies by provider and layout.</small></footer>
+</main>
+</body></html>

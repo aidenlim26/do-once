@@ -18,7 +18,7 @@ import Testing
                 return
             }
             var changed = start
-            rules.forEach { changed.set($0, origin: .instruction) }
+            for rule in rules { changed.set(rule, origin: .instruction) }
             _ = try disk.save(changed, replacing: start)
             let saved = try disk.load()
             #expect(saved.count == 1)
@@ -26,7 +26,8 @@ import Testing
             let request = "Mark this."
             #expect(later.sample(request, time: 3, library: saved, learn: false, prepare: true) == nil)
             let action = later.sample(request, time: 5, library: saved, learn: false, prepare: true)
-            #expect(action == .prepare(request + "\n\nPreferences for this reply\n• " + placement.instruction))
+            #expect(
+                action == .prepare(request + "\n\nPreferences for this reply\n• " + placement.instruction))
             #expect(later.sample(request, time: 7, library: saved, learn: false, prepare: true) == nil)
             let old = "Mark this.\n\nDoOnce preferences for this reply\n• " + placement.instruction
             #expect(Intent(library: saved, prompt: old).prepared == old)
@@ -41,7 +42,8 @@ import Testing
     for label in ["Search", "Password", "Message", "Terminal", "Ask about this", "Reply to Claude"] {
         #expect(!Provider.chatGPT.accepts(role: "AXTextArea", subrole: "", labels: [label]))
     }
-    #expect(!Provider.chatGPT.accepts(role: "AXTextField", subrole: "AXSecureTextField", labels: ["Ask ChatGPT"]))
+    #expect(
+        !Provider.chatGPT.accepts(role: "AXTextField", subrole: "AXSecureTextField", labels: ["Ask ChatGPT"]))
     #expect(!Provider.chatGPT.accepts(role: "AXTextArea", subrole: "", labels: ["Ask ChatGPT", "Codex"]))
 }
 
@@ -76,5 +78,21 @@ import Testing
         for t in [0.0, 3.0] {
             #expect(tool.sample(input, time: t, library: lib, learn: learn, prepare: prepare) == nil)
         }
+    }
+}
+
+@Test func onlyAnAlreadyIdentifiedComposerMayLoseItsPlaceholder() {
+    for service in Provider.allCases {
+        let label = "Ask \(service.rawValue)"
+        #expect(service.accepts(role: "AXTextField", subrole: "", labels: [label], multiline: true))
+        #expect(!service.accepts(role: "AXTextField", subrole: "", labels: [label]))
+        #expect(!service.accepts(role: "AXTextArea", subrole: "", labels: []))
+        #expect(service.accepts(role: "AXTextArea", subrole: "", labels: [""], sameComposer: true))
+        for changed in ["Search", "Rename", "Title", "Unknown", "Find"] {
+            #expect(!service.accepts(role: "AXTextArea", subrole: "", labels: [changed], sameComposer: true))
+        }
+        #expect(
+            !service.accepts(role: "AXTextArea", subrole: "AXSecureTextField", labels: [], sameComposer: true)
+        )
     }
 }

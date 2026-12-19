@@ -21,7 +21,10 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
         case .gemini: ["com.google.GeminiMacOS"]
         }
     }
-    public func accepts(role: String, subrole: String, labels: [String]) -> Bool {
+    public func accepts(
+        role: String, subrole: String, labels: [String], multiline: Bool = false,
+        sameComposer: Bool = false
+    ) -> Bool {
         let exact: Set<String>
         switch self {
         case .chatGPT: exact = ["ask chatgpt", "ask anything", "message chatgpt", "work with chatgpt"]
@@ -29,16 +32,22 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
             exact = ["message claude", "reply to claude", "ask claude", "how can i help you today?"]
         case .gemini: exact = ["ask gemini", "message gemini", "enter a prompt for gemini"]
         }
-        guard role == "AXTextArea", subrole == "" || subrole == "AXStandardTextArea" else { return false }
+        guard role == "AXTextArea" || (role == "AXTextField" && multiline),
+            subrole == "" || subrole == "AXStandardTextArea"
+        else { return false }
         let all = labels.map {
             $0.trimmed.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "…."))
         }
         guard
             !all.contains(where: {
-                $0.matches(#"\b(?:password|secure|secret|token|login|codex|code|cowork|terminal)\b"#)
+                $0.matches(
+                    #"\b(?:password|secure|secret|token|login|sign in|search|find|address|rename|title|codex|code|cowork|terminal)\b"#
+                )
             })
         else { return false }
-        return !exact.isDisjoint(with: all)
+        // Placeholders sometimes vanish on the first character. Require the
+        // exact same element, process, window and role, and no other label.
+        return !exact.isDisjoint(with: all) || (sameComposer && all.allSatisfy(\.isEmpty))
     }
 }
 
@@ -66,7 +75,7 @@ public struct Assist: Sendable {
             return nil
         }
         guard !handled, learn || prepare, draft.utf8.count <= 600,
-            !draft.contains(where: \.isNewline)
+            AutomaticTask.allowsLines(draft)
         else {
             if draft.contains(Intent.marker) { handled = true }
             value = ""

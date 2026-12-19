@@ -32,7 +32,9 @@ import Foundation
                 print("PASS · " + step.rawValue)
                 return
             }
-            guard args.count == 1, let tool = Bundle.main.executableURL else { throw Failure("test invocation") }
+            guard args.count == 1, let tool = Bundle.main.executableURL else {
+                throw Failure("test invocation")
+            }
             let run = UUID()
             let root = folder(run)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
@@ -46,10 +48,73 @@ import Foundation
                 try require(process.terminationStatus == 0, step.rawValue)
             }
             print("Nine independent synthetic processes completed. No AI provider was connected.")
+            try browserAndDesktop(root: root)
         } catch {
             print("FAIL · \(error)")
             exit(1)
         }
+    }
+
+    // The two adapters must see one authoritative file, even when a native
+    // app remains running across a browser correction. Test stale Undo too.
+    private static func browserAndDesktop(root: URL) throws {
+        for browser in Provider.allCases {
+            for provider in Provider.allCases {
+                let dir = root.appending(path: "Shared-\(browser.rawValue)-\(provider.rawValue)")
+                let disk = LocalStore(folder: dir)
+                let app = AppModel(store: disk, testing: true)
+                app.automaticPolicy([provider], followUp: false)
+                var web = Bridge(store: disk)
+                var id = 0
+                func command(_ op: String, _ text: String? = nil, _ token: UUID? = nil) -> Outcome {
+                    id += 1
+                    return web.handle(
+                        Command(id: id, op: op, provider: browser.rawValue, token: token, text: text),
+                        now: Double(id))
+                }
+                let request = "Mark this."
+                let teaching = "When marking, put the total at the end."
+                try require(command("plan", request).kind == "ignore", "control triggered without a rule")
+                let plan = command("plan", teaching)
+                try require(
+                    plan.kind == "ready" && app.syncProfile() && app.library.count == 0, "learned a web draft"
+                )
+                let undo = command("confirm", teaching, plan.token)
+                try require(undo.kind == "saved" && app.syncProfile(), "web update not available")
+                let native = Intent(library: app.library, prompt: request)
+                try require(
+                    native.canPrepareAutomatically && native.prepared.contains(Choice.scoreLast.instruction),
+                    "web to native")
+                let waiting = command("plan", request)
+                app.learn([.scoreFirst], from: provider, sent: true)
+                try require(
+                    app.learnedCount == 1 && command("confirm", request, waiting.token).kind == "cancelled",
+                    "stale web plan")
+                try require(
+                    command("undo", nil, undo.token).kind != "undone", "stale web undo replaced native update"
+                )
+                let changed = command("plan", request)
+                try require(changed.suffix?.contains(Choice.scoreFirst.instruction) == true, "native to web")
+                let reversal = command("plan", teaching)
+                try require(command("confirm", teaching, reversal.token).kind == "saved", "web reversal")
+                try require(
+                    app.syncProfile() && app.undoLibrary == nil
+                        && app.library.entries.first?.choice == .scoreLast, "stale native undo")
+                var paused = app.library
+                paused.toggle(.score)
+                try require(
+                    app.save(paused, message: "Pause") && command("plan", request).kind == "ignore",
+                    "paused rule used")
+                app.forgetAll()
+                let cleared = try disk.load()
+                try require(
+                    cleared.count == 0 && command("plan", request).kind == "ignore",
+                    "rule restored after deletion")
+            }
+        }
+        print(
+            "PASS · 9 browser/desktop pairs · empty control, teaching, reversal, stale edits, pause and removal"
+        )
     }
 
     private static func exercise(_ step: Step, root: URL) throws {
@@ -81,7 +146,8 @@ import Foundation
             let input = "Don't put total score first when marking"
             let saved = model.library
             try require(
-                monitor.sample(input, time: 1, library: saved, learn: true, prepare: true) == nil, "idle gate")
+                monitor.sample(input, time: 1, library: saved, learn: true, prepare: true) == nil, "idle gate"
+            )
             guard
                 case .learn(let rules) =
                     monitor.sample(input, time: 3, library: saved, learn: true, prepare: true)
@@ -95,7 +161,8 @@ import Foundation
             let saved = model.library
             _ = monitor.sample(request, time: 0, library: saved, learn: false, prepare: true)
             let prep = monitor.sample(request, time: 2, library: saved, learn: false, prepare: true)
-            try require(prep == .prepare(request + Intent.marker + "• " + choice.instruction), "prompt direction")
+            try require(
+                prep == .prepare(request + Intent.marker + "• " + choice.instruction), "prompt direction")
             try require(model.receive(raw), "fresh reply")
             model.deliver(remember: false, writer: capture)
             try require(output == (step == .apply ? last : first), "correct order and sum")
@@ -113,7 +180,8 @@ import Foundation
                 try require(try model.receive(sample("3 Next reply")), "packaged next reply")
                 model.deliver(remember: false, writer: capture)
                 try require(output.hasPrefix("Total: 19.5/25 (78%)\n\n|"), "packaged total first")
-                try require(!output.contains("21/25") && output.hasSuffix("Review Q3 and Q2."), "old total removed")
+                try require(
+                    !output.contains("21/25") && output.hasSuffix("Review Q3 and Q2."), "old total removed")
             }
         case .reverse:
             try require(model.receive(raw) && model.review.result.text == last, "before edit")
@@ -125,7 +193,8 @@ import Foundation
                     && model.draft.edit == first && output == first, "copy once preserves both versions")
             model.deliver(remember: true, writer: capture)
             let saved = try disk.load()
-            try require(output == first && saved.entries.first?.origin == .edit && saved.count == 1, "learn edit")
+            try require(
+                output == first && saved.entries.first?.origin == .edit && saved.count == 1, "learn edit")
             try require(model.draft.reply == raw && model.review.result.text == output, "original unchanged")
         case .term:
             try require(model.receive("Try Do Once in a synthetic note."), "term baseline")
@@ -138,7 +207,8 @@ import Foundation
             model.deliver(remember: false, writer: capture)
             try require(output == "Does DoOnce work here?", "fresh term applied")
             let task = Intent(library: model.library, prompt: "Mark this.")
-            try require(!task.prepared.contains("Do Once") && !task.prepared.contains("DoOnce"), "private terms")
+            try require(
+                !task.prepared.contains("Do Once") && !task.prepared.contains("DoOnce"), "private terms")
             let json = try String(contentsOf: profile.appending(path: "preferences.json"), encoding: .utf8)
             for fragment in ["Synthetic", "synthetic", "17.5", "Mark this", "Q1", "when marking"] {
                 try require(!json.contains(fragment), "no raw samples")

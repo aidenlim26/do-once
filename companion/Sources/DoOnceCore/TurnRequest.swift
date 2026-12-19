@@ -23,7 +23,7 @@ public struct TurnRequest: Sendable, Equatable {
             guard learnSent, inserted == nil else { return nil }
             purpose = .learn(directives)
         } else {
-            guard checkReplies, Intent.isPlainRequest(text), Language.replacement(text) == nil else {
+            guard checkReplies, Language.replacement(text) == nil else {
                 return nil
             }
             let intent = Intent(library: library, prompt: text)
@@ -31,7 +31,8 @@ public struct TurnRequest: Sendable, Equatable {
                 return nil
             }
             if let inserted {
-                guard intent.canPrepareAutomatically, inserted == intent.prepared,
+                guard intent.canPrepareAutomatically,
+                    inserted == intent.prepared || inserted == intent.inlinePrepared,
                     inserted.utf16.count <= Assist.maximumPreparedLength
                 else { return nil }
             }
@@ -42,6 +43,14 @@ public struct TurnRequest: Sendable, Equatable {
         revision = library.revision
         prepared = inserted != nil
         retry = false
+    }
+
+    public func matchesEcho(_ text: String) -> Bool {
+        guard text.utf16.count <= Assist.maximumPreparedLength + 32 else { return false }
+        func normalize(_ value: String) -> String {
+            value.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .newlines)
+        }
+        return normalize(text) == normalize(echo)
     }
 
     private init(retrying initial: TurnRequest, guidance: String) {

@@ -160,3 +160,41 @@ private final class TestTree: MessageTree {
     #expect(reader.read(Message(6, .assistant), in: 4) == .unsupported)
     #expect(tree.reads == [7])
 }
+
+@Test func explicitWelcomeCanBecomeOneNewConversationWithoutHistoryReads() throws {
+    let tree = TestTree()
+    let reader = MessageReader(tree, for: .chatGPT)
+    tree.nodes[1]?.children = [2, 3, 15]
+    tree.nodes[15] = .init(role: "AXGroup", keys: ["new-chat-welcome"])
+    let empty = try #require(reader.locate(in: 1))
+    #expect(empty.isOpening)
+    let book = profile([.scoreLast])
+    let request = try #require(TurnRequest("Mark this.", library: book, learnSent: true, checkReplies: true))
+    var chat = Conversation(request: request, after: empty, now: 0)
+    #expect(chat.step(empty, now: 0.1, revision: book.revision) { _ in .unsupported } == .awaitingUser)
+    tree.nodes[1]?.children = [2, 3, 4, 15]
+    #expect(reader.locate(in: 1) == nil)
+    tree.nodes[1]?.children = [2, 3, 4]
+    let fresh = try #require(reader.refresh(in: 1, after: empty.container))
+    #expect(tree.reads.isEmpty)
+    for feed in [
+        fresh.located(in: 99),
+        try #require(Transcript(container: 4, messages: [Message(16, .user)] + fresh.messages)).located(
+            in: 1),
+    ] {
+        var other = chat
+        #expect(
+            other.step(feed, now: 0.2, revision: book.revision) { reader.read($0, in: 4) }
+                == .stopped(.changed))
+        #expect(tree.reads.isEmpty)
+    }
+    #expect(chat.step(fresh, now: 0.3, revision: book.revision) { reader.read($0, in: 4) } == .settling)
+    #expect(tree.reads == [7, 10, 11] && chat.baseline.container == 4)
+    let swap = try #require(Transcript<Int>(container: 99, messages: fresh.messages)).located(in: 1)
+    #expect(chat.step(swap, now: 2, revision: book.revision) { reader.read($0, in: 4) } == .stopped(.changed))
+    #expect(tree.reads == [7, 10, 11])
+    tree.nodes[1]?.children = [2, 3]
+    #expect(reader.locate(in: 1) == nil)
+    tree.nodes[1]?.children = [2, 3, 15, 5]
+    #expect(reader.locate(in: 1) == nil)
+}

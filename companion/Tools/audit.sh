@@ -15,14 +15,19 @@ for name in 'DoOnce Offline' 'DoOnce'; do
   codesign --verify --strict "$app"
   plist="$app/Contents/Info.plist"
   plutil -lint "$plist"
-  # Services may import selections. No private data may be returned to callers.
-  for pair in '0 reply' '1 request' '2 edit'; do
-    index=${pair%% *}
-    kind=${pair#* }
-    [[ "$(plutil -extract NSServices.$index.NSUserData raw "$plist")" == "$kind" ]]
-    [[ "$(plutil -extract NSServices.$index.NSMessage raw "$plist")" == reviewSelection ]]
-    [[ "$(plutil -extract NSServices.$index.NSPortName raw "$plist")" == "$name" ]]
-  done
+  # Only the legacy sandboxed editor offers manual services.
+  if [[ "$name" == 'DoOnce Offline' ]]; then
+    for pair in '0 reply' '1 request' '2 edit'; do
+      index=${pair%% *}
+      kind=${pair#* }
+      [[ "$(plutil -extract NSServices.$index.NSUserData raw "$plist")" == "$kind" ]]
+      [[ "$(plutil -extract NSServices.$index.NSMessage raw "$plist")" == reviewSelection ]]
+      [[ "$(plutil -extract NSServices.$index.NSPortName raw "$plist")" == "$name" ]]
+    done
+  else
+    [[ "$(plutil -extract LSUIElement raw "$plist")" == true ]]
+    if plutil -extract NSServices xml1 -o - "$plist" >/dev/null 2>&1; then exit 1; fi
+  fi
   if plutil -extract NSServices.3 xml1 -o - "$plist" >/dev/null 2>&1 || \
       plutil -p "$plist" | grep -Eq 'NSReturnTypes|CFBundleURLTypes|NSAppleEventsUsageDescription'; then
     echo "Unexpected external interface" >&2

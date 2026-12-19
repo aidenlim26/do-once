@@ -7,14 +7,28 @@ public enum Language {
             !text.contains(where: { $0.isNewline }),
             !text.matches(#"["“”‘`<>]"#)
         else { return [] }
-        let normal = normalize(text).trimmingCharacters(in: CharacterSet(charactersIn: ".! "))
+        var normal = normalize(text).trimmingCharacters(in: CharacterSet(charactersIn: ".! "))
         guard !temporary(normal) else { return [] }
+        // A question needs a clear standing instruction. “Can you put the
+        // total first?” alone could just be about this answer.
+        if normal.contains("?") {
+            let recurrence = #"(?:always|from now on,?|in (?:the )?future,?|going forward,?) "#
+            let question = #"(?:(?:can|could|would|will) you (?:please )?)"#
+            guard
+                let match = normal.groups(
+                    "^(?:" + question + recurrence + "|" + recurrence + question + #")([^?]+)\?$"#
+                ).first
+            else { return [] }
+            normal = match[1]
+        }
         let lead = normal.replacingPattern(
             #"^(?:my preference is the following|for future work, please follow this preference|here is how i want you to handle this going forward|i want you to keep doing the following)\.\s+"#,
             "")
         if let single = statement(lead) { return [single] }
-        let clauses = lead.replacingPattern(#"[;.!]+\s*|,? and (?=use |show |put |avoid |remove |never )"#, "\n")
-            .components(separatedBy: "\n")
+        let clauses = lead.replacingPattern(
+            #"[;.!]+\s*|,? and (?=use |show |put |avoid |remove |never )"#, "\n"
+        )
+        .components(separatedBy: "\n")
         guard clauses.count <= 6 else { return [] }
         var list: [Choice] = []
         for part in clauses {
@@ -64,16 +78,22 @@ public enum Language {
     }
 
     private static func statement(_ raw: String) -> Choice? {
-        let s = raw.replacingPattern(#"^(?:(?:change|correction)\s*:\s*|actually,? )"#, "")
-            .replacingPattern(
-                #"^(?:(?:always|please|from now on,?|in future,?|going forward,?|i prefer|remember to|i want you to|i'd like you to|my preference is|make sure (?:that )?you) )+"#,
-                ""
-            )
-            .replacingPattern(#"(?: by default| from now on| going forward| instead| please)$"#, "")
-            .replacingOccurrences(of: "when kmarking", with: "when marking")
+        let s = raw.replacingPattern(
+            #"^(?:(?:change|correction|remember this|new preference)\s*:\s*|(?:actually|no), )"#, ""
+        )
+        .replacingPattern(#"^actually "#, "")
+        .replacingPattern(
+            #"^(?:(?:always|please|from now on,?|in (?:the )?future,?|going forward,?|every time,?|i prefer|remember to|remember that i prefer|i want you to|i'd like you to|my preference is|make sure (?:that )?you) )+"#,
+            ""
+        )
+        .replacingPattern(
+            #",? (?:by default|from now on|going forward|in (?:the )?future|instead|please|every time)$"#, ""
+        )
+        .replacingOccurrences(of: "when kmarking", with: "when marking")
         let marking =
-            #"(?:when(?:ever)? (?:you )?(?:marking|grading|mark|grade)(?: my work)?|for (?:marking|assessments)|of marked work)"#
-        let score = #"(?:total(?: score| marks?)?|grade|mark|score)"#
+            #"(?:(?:when(?:ever)?|every time) (?:i ask you to |you )?(?:marking|grading|mark|grade)(?: something| my (?:work|papers|answers|homework|tests|assignments|exams|essays))?|for (?:marking|assessments|grading)|of marked work)"#
+        let score =
+            #"(?:total(?: score| marks?)?|(?:overall |final )?(?:grade|mark|score)|(?:overall|final) marks)"#
         if s.matches(
             #"^(?:don't|do not|never) (?:reveal|give|show|display) (?:me )?(?:my |the )?"#
                 + score + #" until (?:the (?:very )?end|after (?:the )?feedback)(?: "# + marking + ")?$")
@@ -82,14 +102,17 @@ public enum Language {
         }
         let prefix =
             "^(?:" + marking
-            + #",? )?(?:(?:stop|never|don't|do not) )?(?:(?:put|putting|place|placing|give|show|showing|list|move|display|reveal|i want|i'd like) )?(?:me )?(?:my |the )?"#
+            + #",? )?(?:please )?(?:always )?(?:(?:stop|never|don't|do not) )?(?:(?:put|putting|place|placing|give|show|showing|list|move|display|reveal|i want|i'd like|i'd prefer to see|i prefer) )?(?:me )?(?:my |the )?"#
             + score + #" (?:to |at |on |right at )?(?:the )?"#
         let suffix = "(?: " + marking + ")?$"
         let negative = s.matches(#"\b(?:stop|never|don't|do not)\b"#)
-        if s.matches(prefix + "(?:first|start|top|beginning|up front|up top|before feedback)" + suffix) {
+        let feedback = #"(?:the )?(?:feedback|(?:question )?breakdown)"#
+        if s.matches(
+            prefix + "(?:first|start|top|beginning|up front|up top|before " + feedback + ")" + suffix)
+        {
             return negative ? .scoreLast : .scoreFirst
         }
-        if s.matches(prefix + "(?:last|end|bottom|after feedback)" + suffix) {
+        if s.matches(prefix + "(?:last|(?:very )?end|(?:very )?bottom|after " + feedback + ")" + suffix) {
             return negative ? .scoreFirst : .scoreLast
         }
         if s.matches(
@@ -97,6 +120,17 @@ public enum Language {
                 + "$"
         ) {
             return s.hasPrefix("start") || s.hasPrefix("lead") ? .scoreFirst : .scoreLast
+        }
+        // A scope like "in all your replies" is a durable writing rule.
+        // Restrict it to the closed writing catalogue. Never turn a quoted
+        // phrase, a one-off edit, or a named document into a global default.
+        if let range = s.range(
+            of: #" (?:in|for) (?:all |all of )?(?:your |my )?(?:future )?(?:responses|answers|replies)$"#,
+            options: .regularExpression)
+        {
+            let preference = String(s[..<range.lowerBound])
+            if let choice = statement(preference), choice.topic.family == .writing { return choice }
+            return nil
         }
         let patterns: [(Choice, String)] = [
             (.questions, #"(?:when marking,? )?(?:show|list) (?:every|each) question separately"#),
@@ -113,7 +147,10 @@ public enum Language {
                 #"(?:for checks of claimed marks,? )?give the corrected total without (?:the )?arithmetic"#
             ),
             (.workedExample, #"include a worked (?:numerical )?example when explaining math(?:s|ematics)?"#),
-            (.generalRule, #"for math(?:s|ematics)? explanations,? give the general rule without an example"#),
+            (
+                .generalRule,
+                #"for math(?:s|ematics)? explanations,? give the general rule without an example"#
+            ),
             (.exactRoot, #"give exact answers to square root (?:problems|questions)"#),
             (.decimalRoot, #"for square roots,? give only a decimal to (?:two|2) places"#),
             (.rearrange, #"for algebra,? show (?:the )?rearrangement before the answer"#),
@@ -134,8 +171,14 @@ public enum Language {
                 .decisionsFirst,
                 #"(?:start meeting summaries with decisions|put decisions before actions in meeting summaries)"#
             ),
-            (.reportOne, #"use (?:one|1) decimal place (?:for percentages in reports|for report percentages)"#),
-            (.reportTwo, #"use (?:two|2) decimal places (?:for percentages in reports|for report percentages)"#),
+            (
+                .reportOne,
+                #"use (?:one|1) decimal place (?:for percentages in reports|for report percentages)"#
+            ),
+            (
+                .reportTwo,
+                #"use (?:two|2) decimal places (?:for percentages in reports|for report percentages)"#
+            ),
             (
                 .fraction,
                 #"(?:when returning assessment scores, use fractions only|show assessment results as fractions only)"#
@@ -163,11 +206,17 @@ public enum Language {
             (.dashSeparator, #"use hyphens (?:between words )?in file ?names"#),
             (.isoDate, #"(?:put|use) iso dates at the start of file ?names"#),
             (.shortDate, #"use day, abbreviated month and year at the start of file ?names"#),
-            (.british, #"(?:use )?(?:british|uk) (?:english|spelling)(?: spelling)?(?: in (?:my )?writing)?"#),
-            (.american, #"(?:use )?(?:american|us) (?:english|spelling)(?: spelling)?(?: in (?:my )?writing)?"#),
+            (
+                .british,
+                #"(?:use )?(?:british|uk) (?:english|spelling)(?: spelling)?(?: in (?:my )?writing)?"#
+            ),
+            (
+                .american,
+                #"(?:use )?(?:american|us) (?:english|spelling)(?: spelling)?(?: in (?:my )?writing)?"#
+            ),
             (
                 .commas,
-                #"(?:(?:avoid|remove|never use|don't use|do not use|no) em[- ]?dashes|use commas instead of em[- ]?dashes|replace em[- ]?dashes with commas)"#
+                #"(?:(?:avoid|remove|never use|don't use|do not use|stop using|no) em[- ]?dashes|use commas instead of em[- ]?dashes|replace em[- ]?dashes with commas)"#
             ),
             (
                 .hyphens,

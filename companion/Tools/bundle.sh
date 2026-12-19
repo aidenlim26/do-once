@@ -58,8 +58,8 @@ for mode in offline build; do
   <key>CFBundleIdentifier</key><string>local.doonce.$key</string>
   <key>CFBundleIconFile</key><string>DoOnce</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.4.0</string>
-  <key>CFBundleVersion</key><string>5</string>
+  <key>CFBundleShortVersionString</key><string>0.5.0</string>
+  <key>CFBundleVersion</key><string>6</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSQuitAlwaysKeepsWindows</key><false/>
@@ -70,6 +70,10 @@ $(service_entry edit "Compare my edit")
   </array>
 </dict></plist>
 EOF
+  if [[ "$mode" == build ]]; then
+    plutil -remove NSServices "$app/Contents/Info.plist"
+    plutil -insert LSUIElement -bool YES "$app/Contents/Info.plist"
+  fi
   plutil -lint "$app/Contents/Info.plist"
   if [[ "$mode" == offline ]]; then
     codesign --force --options runtime --sign - --timestamp=none "${options[@]}" "$app"

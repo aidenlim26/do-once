@@ -163,7 +163,7 @@ private func answer(_ chat: SampleChat, _ text: String, _ now: Double) {
     chat.tick(2)
     #expect(chat.insertions == 1 && chat.composer == "Mark this.")
     chat.type("")
-    #expect(chat.tick(2.1) == .progress(.awaitingUser))
+    #expect(chat.tick(2.1) == nil && !chat.session.checking)
     chat.type("Just some other request")
     chat.tick(3)
     chat.submitSample()
@@ -196,5 +196,86 @@ private func answer(_ chat: SampleChat, _ text: String, _ now: Double) {
         if !lesson { #expect(sample("", time: 0.3, moved: false) == .progress(.settling)) }
         #expect(sample("", time: 1.7, moved: true) == .progress(.stopped(.changed)))
         #expect(!watcher.mayRetry && !watcher.checking)
+    }
+}
+
+@Test func delayedBaselineMustAppearBeforeTheDraftClears() throws {
+    let book = profile([.scoreLast])
+    let feed = try #require(Transcript<Int>(container: 4, messages: []))
+    for beforeClear in [true, false] {
+        var attempts = 0
+        var chat = LiveSession<Int>(AssistancePolicy(learnSent: true, prepare: true, check: true))
+        var text = "Mark this."
+        func tick(_ t: Double) -> LiveEvent? {
+            chat.sample(
+                draft: text, now: t, library: book,
+                locate: {
+                    attempts += 1
+                    return t >= 0.7 ? feed : nil
+                },
+                refresh: { _ in feed }, read: { _, _ in .unsupported },
+                append: { _, next in
+                    text = next
+                    return true
+                })
+        }
+        #expect(tick(0) == .unsupported)
+        #expect(tick(0.05) == nil && attempts == 1)
+        #expect(tick(0.42) == .prepared(tracking: false))
+        #expect(attempts == 2)
+        if beforeClear {
+            #expect(tick(0.82) == .tracking && attempts == 3)
+        }
+        text = ""
+        #expect(tick(0.91) == (beforeClear ? .progress(.awaitingUser) : .progress(.stopped(.unavailable))))
+        if !beforeClear { #expect(tick(1.2) == nil) }
+        #expect(attempts == (beforeClear ? 3 : 2))
+    }
+}
+
+@Test func partialNumericRowsCanBecomeARequestButNeverATeachingSignal() {
+    let chat = SampleChat(.gemini, library: profile([.scoreLast]))
+    for (i, value) in ["Mark this.\n", "Mark this.\nQ1 3/", "Mark this.\nQ1 3/4\nQ2 5/6"].enumerated() {
+        chat.type(value)
+        chat.tick(Double(i) * 0.1)
+    }
+    #expect(chat.tick(2) == .prepared(tracking: true))
+    chat.type("Mark this.\nQ1 3/4\nQ2 5/6")
+    #expect(chat.tick(2.2) == .idle)
+    chat.submitSample()
+    #expect(chat.tick(3) == nil && chat.reads == 0)
+}
+
+@Test func readOnlyComposersStillCheckTheExactSendAndNeverRetryInsertion() throws {
+    for provider in Provider.allCases {
+        let chat = SampleChat(provider, library: profile([.scoreFirst]))
+        chat.type("Mark this.")
+        #expect(chat.tick(0) == .tracking)
+        #expect(chat.tick(0.6, writable: false) == .insertionFailed)
+        #expect(chat.tick(1.0) == nil && chat.composer == "Mark this.")
+        #expect(chat.insertions == 0 && chat.reads == 0 && chat.session.waitingForClear)
+        chat.submitSample()
+        answer(chat, wrong, 1.4)
+        let result = try #require(chat.result)
+        #expect(!result.request.prepared && result.status == .repaired)
+        #expect(result.review.result.text.hasPrefix("Total: 15.5/20"))
+    }
+}
+
+@Test func partialWriteAfterFailureDoesNotCheckOrTeachFromTheModifiedDraft() {
+    for changed in ["Mark this.\n\nPrefer", "Always put the total last when marking."] {
+        let chat = SampleChat(.chatGPT, library: profile([.scoreFirst]))
+        chat.type("Mark this.")
+        chat.tick(0)
+        chat.tick(0.6, writable: false)
+        chat.type(changed)
+        chat.tick(0.7)
+        chat.tick(3)
+        chat.submitSample()
+        chat.showSample(wrong, streaming: false)
+        chat.tick(3.2)
+        chat.tick(4.8)
+        #expect(chat.result == nil && chat.insertions == 0 && chat.reads == 0)
+        #expect(chat.library.entries.first?.choice == .scoreFirst)
     }
 }

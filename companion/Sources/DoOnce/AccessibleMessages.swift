@@ -106,15 +106,17 @@
         }
     }
 
-    /// Value notifications for the already approved text area only. This does
-    /// not install a key monitor. Some providers never post these notifications.
+    /// Watch the signed app's focus, then only that composer's value. The
+    /// notification carries no text and never bypasses foreground validation.
     @MainActor final class ComposerChanges {
         private var observer: AXObserver?
         private var box: AXUIElement?
+        private var event = kAXValueChangedNotification as CFString
         var changed: (() -> Void)?
 
-        func watch(_ field: AXUIElement, pid: pid_t) {
+        func watch(_ field: AXUIElement, pid: pid_t, focus: Bool = false) {
             stop()
+            event = (focus ? kAXFocusedUIElementChangedNotification : kAXValueChangedNotification) as CFString
             var candidate: AXObserver?
             let callback: AXObserverCallback = { _, _, _, context in
                 guard let context else { return }
@@ -125,7 +127,7 @@
             }
             guard AXObserverCreate(pid, callback, &candidate) == .success, let candidate,
                 AXObserverAddNotification(
-                    candidate, field, kAXValueChangedNotification as CFString,
+                    candidate, field, event,
                     Unmanaged.passUnretained(self).toOpaque()) == .success
             else { return }
             observer = candidate
@@ -135,7 +137,7 @@
 
         func stop() {
             if let observer, let box {
-                AXObserverRemoveNotification(observer, box, kAXValueChangedNotification as CFString)
+                AXObserverRemoveNotification(observer, box, event)
                 CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
             }
             observer = nil

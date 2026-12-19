@@ -60,8 +60,11 @@ public struct LiveSession<Node: Equatable> {
     private var previous = ""
     private var lastSeen: Double?
     private var baseline: Transcript<Node>?
-    private var attemptedBaseline = false
+    private var unbound: TurnRequest?
+    private var attempts = 0
+    private var nextAttempt = 0.0
     private var inheritedDraft = false
+    private var writeUnavailable = false
     private var armed: TurnRequest?
     private var waiting: Conversation<Node>?
     private var retry: (result: LiveResult, feed: Transcript<Node>)?
@@ -70,7 +73,7 @@ public struct LiveSession<Node: Equatable> {
     public var checking: Bool { waiting != nil }
     public var mayRetry: Bool { retry != nil }
     public var expectedLength: Int {
-        max(600, armed?.echo.utf16.count ?? 0)
+        max(600, (armed ?? unbound)?.echo.utf16.count ?? 0)
     }
     public init(_ policy: AssistancePolicy) { self.policy = policy }
 
@@ -100,8 +103,10 @@ public struct LiveSession<Node: Equatable> {
         lastSeen = now
         if let retry, now - retry.result.finished >= LiveResult.lifetime { self.retry = nil }
         if draft.isEmpty {
+            let missingBoundary = unbound != nil && !inheritedDraft
             assist.reset()
             inheritedDraft = false
+            writeUnavailable = false
             previous = ""
             suppressed = false
             if let armed, let baseline {
@@ -109,8 +114,11 @@ public struct LiveSession<Node: Equatable> {
             }
             self.armed = nil
             baseline = nil
-            attemptedBaseline = false
-            guard var active = waiting else { return nil }
+            unbound = nil
+            attempts = 0
+            guard var active = waiting else {
+                return missingBoundary ? .progress(.stopped(.unavailable)) : nil
+            }
             guard let feed = refresh(active.baseline.container) else {
                 clear()
                 return .progress(.stopped(.unavailable))
@@ -138,8 +146,15 @@ public struct LiveSession<Node: Equatable> {
         }
 
         guard !suppressed else { return nil }
-        if let armed, (armed.retry || armed.prepared) && draft == armed.echo { return nil }
-        guard draft.utf8.count <= 600, !draft.contains(where: \.isNewline),
+        if let current = armed ?? unbound, current.retry || current.prepared || writeUnavailable {
+            // Removing or changing the instruction opts out for this turn.
+            guard draft == current.echo else {
+                protect()
+                return .idle
+            }
+            return bindIfReady(now: now, locate: locate)
+        }
+        guard draft.utf8.count <= 600,
             !draft.contains(Intent.marker), !draft.contains("\u{FFFC}")
         else {
             protect()
@@ -153,23 +168,21 @@ public struct LiveSession<Node: Equatable> {
             inheritedDraft = newlyFocused
             previous = draft
             armed = nil
+            unbound = nil
             event = .idle
             if policy.usesMessages,
                 let request = TurnRequest(
                     draft, library: library, learnSent: policy.learnSent, checkReplies: policy.check)
             {
-                if !attemptedBaseline {
-                    baseline = locate()
-                    attemptedBaseline = true
-                }
                 if baseline != nil {
                     armed = request
                     event = .tracking
                 } else {
-                    event = .unsupported
+                    unbound = request
                 }
             }
         }
+        if let binding = bindIfReady(now: now, locate: locate) { event = binding }
         // Reopening a chat or returning to a draft is not evidence of typing.
         // A confirmed send may still qualify, but never insert into or learn
         // from an unchanged pre-existing field just because it gained focus.
@@ -185,16 +198,33 @@ public struct LiveSession<Node: Equatable> {
             return .learned(choices, sent: false)
         case .prepare(let text):
             guard append(draft, text) else {
-                protect()
+                // A read-only composer can still produce a verifiable turn.
+                // No second attempt. A different draft, a partial write, or
+                // an inexact echo discards this binding before any check.
+                if armed != nil || unbound != nil { writeUnavailable = true } else { protect() }
                 return .insertionFailed
             }
             previous = text
-            if baseline != nil {
-                armed = TurnRequest(
-                    draft, library: library, learnSent: false, checkReplies: policy.check, inserted: text)
-            }
+            let prepared = TurnRequest(
+                draft, library: library, learnSent: false, checkReplies: policy.check, inserted: text)
+            if baseline != nil { armed = prepared } else { unbound = prepared }
             return .prepared(tracking: armed != nil)
         }
+    }
+
+    /// Retry temporary layout gaps only while the same eligible draft is
+    /// visible. Never infer which chat was active from an already sent turn.
+    private mutating func bindIfReady(now: Double, locate: () -> Transcript<Node>?) -> LiveEvent? {
+        guard let candidate = unbound, baseline == nil, attempts < 4,
+            attempts == 0 || now >= nextAttempt
+        else { return nil }
+        attempts += 1
+        nextAttempt = now + 0.18 * Double(attempts)
+        guard let feed = locate() else { return attempts == 1 ? .unsupported : nil }
+        baseline = feed
+        armed = candidate
+        unbound = nil
+        return .tracking
     }
 
     /// One attempt, strictly on the same completed answer and empty field. The
@@ -221,7 +251,6 @@ public struct LiveSession<Node: Equatable> {
         previous = followUp.echo
         lastSeen = now
         baseline = feed
-        attemptedBaseline = true
         return true
     }
 }

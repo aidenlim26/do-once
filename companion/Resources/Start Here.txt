@@ -1,32 +1,54 @@
-DoOnce for Mac   •   0.4.0   •   Apple Silicon, macOS 14 or later
+DoOnce 0.5.0  ·  Automatic chat preferences
+Apple Silicon Mac  ·  Experimental local build
 
-Choose one edition
+Pick the place you already chat. Set it up once. You can use both options.
 
-DoOnce is the companion. It can prepare visible instructions and check answers in supported native chat layouts. Automatic access is experimental. Each app needs your permission. There is no DoOnce account, server or public database.
+IN CHROME
 
-DoOnce Offline uses Apple’s App Sandbox without network permissions. Paste text, use Services or choose the clipboard check. There is no automatic access to other apps. Each edition has its own dictionary.
+1. Open the Chrome folder and double-click Install for Chrome.command.
+   Finder shows the installed Extension folder.
+2. Go to chrome://extensions in Chrome. Turn on Developer mode.
+   Choose Load unpacked and select that Extension folder. Its full location is
+   ~/Library/Application Support/DoOnce Browser/Extension
+   In the file chooser, press Shift-Command-G to paste the location.
+3. Reload your open chats. DoOnce.app can stay closed.
+   You can limit site access in Chrome's extension details.
 
-Quit any earlier copy of the same edition first. Move your chosen app to Applications and open it. The preview is locally signed and has no Apple notarization. If macOS blocks it, keep your security settings in place and use the source build directions in README.md.
+IN THE NATIVE MAC APPS
 
-Try it in 30 seconds
+1. Quit older DoOnce versions. Move DoOnce.app into Applications and open it once.
+2. Choose the chat apps you want to enable. For automatic startup after a restart,
+   tick “Start in the menu bar when I log in”. Choose “Enable desktop chat”.
+3. If prompted, enable DoOnce in System Settings → Privacy & Security →
+   Accessibility. Keep the menu bar helper running. It does not need an open window.
 
-Choose Overview → Try a sample chat. The fictional student earned 15.5/20. The original answer says 17.5/20. Switch between Total last and Total first to see the same input checked with different rules. Quick send skips insertion. Missing row blocks the checked copy. Draft one follow-up and choose Send sample. This simulation never contacts a provider or changes your dictionary.
+TRY IT IN A NORMAL CHAT
 
-Use your own chats
+Send “When marking, put the total at the end.” on its own.
+Look for “Saved on this Mac”. Undo is available on that receipt.
+In another supported chat, type the following line.
 
-1. On Overview, pick Total last or Total first and choose Save preference. Or open Dictionary to pick a different rule.
-2. In Apps & privacy, allow drafts for an app you use and choose Enable learning & instructions. Select Check replies beside that app if you want answer checks too. Automatic retry drafts are a separate option.
-3. Choose Request Accessibility, allow the exact DoOnce app in macOS settings if you trust it, then check permission. An older build’s permission may not apply. The unsent test under Compatibility tests uses only “Mark this.” in a new blank chat. Review and discard it.
-4. Close the window. The menu bar stays active. Use a native foreground chat as usual. Focus an empty message box, type “Mark this.” and pause briefly. Look for matching instructions in the box. You control Send. A provider can see drafts, including added instructions.
-5. Check Activity for evidence. Inserted confirms that DoOnce saw its change in the draft. Matched confirms the new message. Checked confirms the local result. A provider’s answer on its own proves none of these.
-6. If DoOnce finds a fix, choose Preview to read it without leaving the chat. Choose Copy checked on the card or Copy checked reply from the menu bar within two minutes. The AI app’s original stays unchanged. Only supported preferences and calculations are checked. Verify the source data separately.
+Mark this. Q1 4/5, Q2 3/5.
 
-If nothing happens
+After a pause, a visible instruction should appear. You still decide what to send.
+If you send quickly, DoOnce can sometimes check the answer without adding anything.
+“Instruction sent” confirms that the sent message contained the added instruction.
+“Reply check only” means the check ran without it. The original stays in the chat.
+No receipt means no confirmed check. You never need to ask DoOnce to run.
 
-A fast send, unfamiliar layout, changed window or missing permission can prevent automatic checks. Use Services → Check reply with DoOnce, paste into Check a reply, or copy a reply and choose Check & copy clipboard text in the menu bar. Control–Option–Command–D is optional. DoOnce never monitors your clipboard.
+To change the preference, send “Change: put the total first when marking.”
+For a private preview without connecting any chat, open Demo → Open demo.html
+if included. The recording uses fictional messages and a disposable dictionary.
 
-Teach an edit
+BEFORE ENABLING
 
-Use the three fictional files in Try It. Start with Total last. Send the selection in 1 Original through Check reply with DoOnce. Use Compare my edit with DoOnce on 2 My edit. Review Total first, choose Learn & copy and clear open text. Check 3 Next reply. You should see 19.5/25 (78%) first. These actions can change your real dictionary and clipboard. Use Undo learning to reverse the change.
+DoOnce keeps its dictionary on your Mac. The service you use can see your draft,
+including any added instructions. Desktop Accessibility is a broad permission.
+Chrome and native access are independent. Disable the extension in Chrome and
+pause desktop chat in the menu bar to stop both.
 
-You can enable login launch and quiet startup in Apps & privacy. Pause & clear stops assistance and clears temporary text. Quit fully stops the app. For details, read README.md, PRIVACY.md and VERIFICATION.md.
+Live app and website layouts vary. Only supported English tasks and checks work.
+No universal model control or fact checking. This development build is signed
+locally and has no Apple notarisation. If blocked, leave security settings intact.
+See README.md for a local build, PRIVACY.md for data handling and VERIFICATION.md
+for the test results and live limitations.

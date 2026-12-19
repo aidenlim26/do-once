@@ -69,8 +69,10 @@ public enum Topic: String, CaseIterable, Codable, Sendable, Identifiable {
 // Only these fixed instructions may enter a provider draft. Dictionary text stays local.
 public enum Choice: String, CaseIterable, Codable, Sendable, Identifiable {
     case scoreFirst, scoreLast, british, american, kindRegards, bestWishes, bestRegards
-    case bullets, numbered, commas, hyphens, plain, findings, results, visitors, visits, oneDecimal, twoDecimals
-    case emailBritish, emailAmerican, includeSubject, noSubject, hkd, hkDollar, underscores, dashSeparator, isoDate,
+    case bullets, numbered, commas, hyphens, plain, findings, results, visitors, visits, oneDecimal,
+        twoDecimals
+    case emailBritish, emailAmerican, includeSubject, noSubject, hkd, hkDollar, underscores, dashSeparator,
+        isoDate,
         shortDate
     case paragraphs, actionsFirst, decisionsFirst, reportOne, reportTwo, fraction, percentageOnly
     case questions, overall, addition, corrected, workedExample, generalRule, exactRoot, decimalRoot
@@ -233,7 +235,8 @@ public struct Term: Codable, Sendable, Equatable, Identifiable {
         enabled = true
     }
     static func valid(_ s: String) -> Bool {
-        (2...40).contains(s.count) && s.matches(#"^[\p{L}][\p{L}\p{M}'’-]*(?: [\p{L}][\p{L}\p{M}'’-]*){0,2}$"#)
+        (2...40).contains(s.count)
+            && s.matches(#"^[\p{L}][\p{L}\p{M}'’-]*(?: [\p{L}][\p{L}\p{M}'’-]*){0,2}$"#)
     }
 }
 
@@ -254,6 +257,28 @@ public struct Library: Codable, Equatable, Sendable {
     private var schema = 1
     public init() {}
     public var count: Int { entries.count + terms.count }
+
+    /// Even a local overlay in a browser must never contain private word pairs.
+    public var fixedPreferences: Self {
+        var copy = self
+        copy.terms.removeAll()
+        return copy
+    }
+
+    /// Confirmed chat corrections never turn disabled topics back on or
+    /// overwrite what a person deliberately paused.
+    @discardableResult public mutating func learnConfirmed(_ choices: [Choice]) -> [Choice] {
+        var changes = [Choice]()
+        for choice in choices {
+            if let old = entries.first(where: { $0.id == choice.topic }), !old.enabled || old.choice == choice
+            {
+                continue
+            }
+            set(choice, origin: .instruction)
+            changes.append(choice)
+        }
+        return changes
+    }
 
     public mutating func set(_ choice: Choice, origin: Origin = .manual) {
         if let index = entries.firstIndex(where: { $0.id == choice.topic }) {
@@ -277,7 +302,8 @@ public struct Library: Codable, Equatable, Sendable {
         // Simultaneous replacements must stay stable across repeated checks.
         if next.contains(where: { prior in
             Self.contains(prior.replacement, term.original) || Self.contains(term.replacement, prior.original)
-                || Self.contains(prior.original, term.original) || Self.contains(term.original, prior.original)
+                || Self.contains(prior.original, term.original)
+                || Self.contains(term.original, prior.original)
         }) {
             throw LocalError.conflict
         }

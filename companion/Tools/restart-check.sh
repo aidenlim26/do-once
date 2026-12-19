@@ -10,5 +10,5 @@ for input in Sources/DoOnceCore/*.swift; do
 done
 xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macosx14.0" \
   -module-cache-path .build/modules -I "$out" -L "$out" -lDoOnceCore \
-  Sources/DoOnce/AppModel.swift Tools/RestartCheck.swift -o "$out/RestartCheck"
+  Sources/DoOnce/AppModel.swift Browser/Bridge.swift Tools/RestartCheck.swift -o "$out/RestartCheck"
 exec "$out/RestartCheck"

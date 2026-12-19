@@ -18,7 +18,9 @@ public enum Engine {
         guard !intent.skips else {
             return reject("Checks skipped. Review the task’s instructions or shorten the task.")
         }
-        guard reply.utf8.count <= maxBytes else { return reject("Check up to 32 KB of plain text at a time.") }
+        guard reply.utf8.count <= maxBytes else {
+            return reject("Check up to 32 KB of plain text at a time.")
+        }
         let original = reply.replacingOccurrences(of: "\r\n", with: "\n")
         guard !original.trimmed.isEmpty else {
             return CheckedReply(text: reply, status: .unmatched, checks: [], issue: nil)
@@ -43,12 +45,15 @@ public enum Engine {
             // composite pass alone could let two conflicting rewrites cancel out.
             for choice in intent.choices where try render(edits, choice, intent) != edits {
                 return reject(
-                    "Rules conflict. Review \(choice.topic.title.lowercased()) and matching dictionary terms.")
+                    "Rules conflict. Review \(choice.topic.title.lowercased()) and matching dictionary terms."
+                )
             }
             guard !intent.terms.contains(where: { edits.contains($0.original) && edits.matches(pattern($0)) })
             else { return reject("A word replacement conflicts with another rule. Review the dictionary.") }
             var checks = intent.choices.map(\.label)
-            if intent.choices.contains(where: { $0.topic == .score }) { checks.append("Sum of Q rows") }
+            if intent.choices.contains(where: { $0.topic == .score }) {
+                checks.append("Sum of question scores")
+            }
             if intent.choices.contains(.visits) || intent.choices.contains(.visitors) {
                 checks.append("Recomputed from task")
             }
@@ -118,7 +123,8 @@ public enum Engine {
                 lines.suffix(from: last + 1).filter({ !$0.trimmed.isEmpty }).count <= 2
             else {
                 throw Blocked(
-                    "Include one recognisable closing on its own line, such as “Best,” followed by your name.")
+                    "Include one recognisable closing on its own line, such as “Best,” followed by your name."
+                )
             }
             lines[last] = choice.label + ","
             return lines.joined(separator: "\n")
@@ -132,7 +138,8 @@ public enum Engine {
             return Style.transform(text, choice)
         case .findings, .results:
             var lines = text.components(separatedBy: "\n")
-            guard let i = lines.firstIndex(where: { !$0.trimmed.isEmpty }), lines[i].matches(Style.reportHeading)
+            guard let i = lines.firstIndex(where: { !$0.trimmed.isEmpty }),
+                lines[i].matches(Style.reportHeading)
             else { throw Blocked("Start the report with a standalone Findings or Results heading.") }
             lines[i] = lines[i].replacingPattern("(?i)findings|results", choice.label)
             return lines.joined(separator: "\n")

@@ -2,7 +2,7 @@
 
 ## Mac companion
 
-Use [the Swift build and test commands](companion/README.md#build-locally). Keep both editions functional without dependencies or network access. Verify with synthetic data and temporary profiles. Record fixture coverage separately from live provider evidence. The companion ships in its own archives.
+Use [the local build and test commands](companion/README.md#build-locally). Keep the automatic Mac and Chrome paths on the same local Swift engine. Exercise scoped detection, send confirmation, interruptions, role boundaries, no-rule controls and reversal with temporary profiles. Report synthetic coverage separately from observed live interactions. The standard kit contains the menu bar helper and the Chrome installation folder. The legacy offline editor remains a source-only regression target.
 
 ## MCP connector
 

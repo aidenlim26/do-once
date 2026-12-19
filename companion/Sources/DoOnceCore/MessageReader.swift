@@ -68,11 +68,13 @@ public struct MessageReader<Tree: MessageTree> {
     }
 
     /// Find one unambiguous message list. Bound both depth and total work.
-    /// Unknown or truncated layouts use the explicit selection path.
+    /// Require positive evidence of an empty chat before allowing a new list.
     public func locate(in root: Node) -> Transcript<Node>? {
         var stack = [(root, 0)]
         var seen = [Node]()
         var found: Transcript<Node>?
+        var opening = false
+        var ambiguous = false
         while let (item, depth) = stack.popLast() {
             guard seen.count < 80, !seen.contains(item) else { return nil }
             seen.append(item)
@@ -83,6 +85,18 @@ public struct MessageReader<Tree: MessageTree> {
             else { continue }
             let keys = markers(item)
             guard keys.isDisjoint(with: skip) else { continue }
+            if groups.contains(role),
+                !keys.isDisjoint(with: [
+                    "empty conversation", "new chat welcome", "conversation empty state",
+                    "empty chat", "chat welcome screen",
+                ])
+            {
+                guard !opening, !tree.busy(item) else { return nil }
+                opening = true
+            }
+            if !keys.isDisjoint(with: service.assistantMarkers.union(service.userMarkers)) {
+                ambiguous = true
+            }
             let marked =
                 role == "AXLog"
                 || !keys.isDisjoint(with: [
@@ -93,17 +107,32 @@ public struct MessageReader<Tree: MessageTree> {
             if marked || role == "AXList" || role == "AXScrollArea" {
                 if let result = transcript(in: item), marked || result.messages.count >= 2 {
                     guard found == nil else { return nil }
-                    found = result
+                    found = result.located(in: root)
                     continue
                 }
                 if marked { return nil }
             }
-            guard depth < 9 else { continue }
+            guard depth < 9 else {
+                ambiguous = true
+                continue
+            }
             if let nodes = tree.children(item, limit: 16, tail: false) {
                 stack.append(contentsOf: nodes.map { ($0, depth + 1) })
+            } else {
+                ambiguous = true
             }
         }
+        if opening {
+            guard !ambiguous, found == nil, tree.role(root) == "AXWindow" else { return nil }
+            return Transcript<Node>(container: root, messages: [])?.located(in: root)
+        }
         return found
+    }
+
+    public func refresh(in root: Node, after container: Node) -> Transcript<Node>? {
+        guard let feed = locate(in: root), container == root || feed.container == container
+        else { return nil }
+        return feed
     }
 
     public func transcript(in list: Node) -> Transcript<Node>? {
